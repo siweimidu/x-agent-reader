@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+*.pyo
+x-thread-media/
+*.zip
