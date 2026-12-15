@@ -68,6 +68,9 @@ x-agent-reader-web --host 127.0.0.1 --port 8787               # Evidence Receipt
 
 老名字 `x-reader` / `x-reader-mcp` / `x-reader-web` 仍作为 console script 的别名保留。
 
+**完整使用教程 → [docs/USAGE.md](docs/USAGE.md)**：安装、CLI 全参数、`thread` 子命令、
+MCP 配置、4 个 Agent Skill、Web 页、Python API、Evidence Receipt 读法、环境变量。
+
 ## 仓库结构
 
 ```

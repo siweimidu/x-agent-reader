@@ -1,6 +1,6 @@
 {
   "name": "x-agent-reader",
-  "description": "Read the original source behind a URL (X/Twitter, articles, YouTube, Bilibili, podcasts, WeChat, Xiaohongshu, Telegram, RSS) and report what was actually read versus missing.",
+  "description": "x-reader superset: universal content reader for AI agents -- X/Twitter, articles, YouTube, Bilibili, podcasts, WeChat, Xiaohongshu, Telegram, RSS + Evidence Receipt + X full-thread deep read.",
   "version": "2.0.0",
   "author": {
     "name": "Leo",

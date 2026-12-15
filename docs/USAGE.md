@@ -1,0 +1,223 @@
+# x-agent-reader 使用教程
+
+从安装到四类入口（CLI / MCP / Agent Skill / Web）的完整用法。
+
+## 0. 准备
+
+- Python ≥ 3.10
+- 核心依赖：`requests`、`feedparser`、`python-dotenv`、`loguru`、`idna`、`html5lib`
+- 可选：`mcp[cli]`（MCP server）、`playwright`（登录页兜底）、`faster-whisper`（本地转写）、`telethon`（Telegram）
+
+## 1. 安装
+
+```bash
+# 直接从 GitHub 装
+python -m pip install "x-agent-reader @ git+https://github.com/siweimidu/x-agent-reader.git"
+
+# 或克隆源码（开发用，带 MCP 依赖）
+git clone https://github.com/siweimidu/x-agent-reader.git
+cd x-agent-reader
+python -m pip install -e ".[mcp]"           # 可选 extra: [browser] [media] [telegram] [all]
+```
+
+装完先自检（只读，不改任何东西）：
+
+```bash
+x-agent-reader doctor          # 文字版
+x-agent-reader doctor --json   # 给程序读
+```
+
+`doctor` 会把每项标成 `OK` / `MISSING` / `BLOCKED` / `INFO`，附 `fix_by`（agent 还是 user）和下一步命令。
+Core 全 OK 就能用；Optional 项对应特定来源（yt-dlp→YouTube/Bilibili、GROQ_API_KEY→转写、Playwright→登录页…）。
+
+老名字 `x-reader` / `x-reader-mcp` / `x-reader-web` 仍可用（console script 别名）。
+
+## 2. CLI 速查
+
+```bash
+x-agent-reader <url>                  # 读一个 URL，打印正文
+x-agent-reader <url> --json           # 完整 UnifiedContent + Evidence Receipt（机器可读，UTF-8）
+x-agent-reader <url1> <url2>          # 批量
+x-agent-reader --help                 # 全部用法
+
+# X 全线程深度读（超集新增）
+x-agent-reader thread <x-status-url|post-id> [--json] [--media] [--direct-network]
+
+# 播客/音频（需显式开启）
+x-agent-reader <podcast-url> --media-preview-seconds 12 --json   # 1–30 秒本地 ASR，永远 PARTIAL
+x-agent-reader <podcast-url> --media-full-short --json            # <=2 MiB / <=120 s 全量
+x-agent-reader <podcast-url> --media-full-long --json             # <=64 MiB / <=90 min，可续传
+
+x-agent-reader login <platform> [--headless]   # xhs | wechat | twitter，一次性本地登录
+x-agent-reader list                            # 看 unified_inbox.json
+x-agent-reader clear                           # 清空 inbox
+```
+
+退出码：0 = 成功；1 = 读取失败 / 参数错；JSON 模式下出错也返回 `{"ok": false, "error": "...", "error_type": "..."}`。
+
+`x-agent-reader <url> --json` 的字段（示意）：
+
+```json
+{
+  "source_type": "twitter",
+  "source_name": "@alice",
+  "title": "...",
+  "content": "……正文……",
+  "url": "https://x.com/alice/status/123",
+  "media_type": "text",
+  "extra": {
+    "likes": 12, "retweets": 0,
+    "fetch_method": "oembed",
+    "post_id_verified": true,
+    "media_status": "none",
+    "structure_status": "verified"
+  },
+  "receipt": {
+    "status": "PASS",
+    "reason_code": "source_complete",
+    "evidence": "the source text was retrieved and covers the post",
+    "components": {"post_text": "PASS"},
+    "gaps": []
+  }
+}
+```
+
+## 3. X 全线程深度读 —— `x-agent-reader thread`
+
+普通的 `x-agent-reader <x-url>` 读的是**这一条帖子**（x-reader 的五级兜底：oEmbed → FxTwitter → Article/Jina → Jina Reader → Playwright）。`thread` 子命令走 **x_thread 引擎**（纯标准库 HTTPS、无浏览器 / 无登录 / 无 API key），把整条线索一次读全：
+
+```bash
+x-agent-reader thread https://x.com/alice/status/123456789 --json
+x-agent-reader thread 123456789 --json          # 裸 post id 也行
+x-agent-reader thread https://x.com/alice/status/123456789 --media --direct-network
+```
+
+读什么：
+
+- 任意一条帖子 → 向上走 `in_reply_to` 到 thread root → 沿作者自回复链向下展平（ancestors + posts）
+- 他人回复（公开页可见的下限）、递归引用帖（quoted）
+- note 长文（`note_full_text` 页面 HTML 恢复）、X Article 全文（含标题与代码块）
+- 每条带 `favorite_count`
+
+`--json` 输出里除统一字段和 `receipt` 外，还有：
+
+| 字段 | 含义 |
+|---|---|
+| `thread_status` | `read`（整条读完）/ `partial` |
+| `thread_posts` / `thread_ancestors` / `thread_replies` / `thread_quoted` | 各层数量 |
+| `thread_root_id` | thread 根的 post id |
+| `thread_diagnostics` | `{chain_ok, start_included, notes_completed, uncompleted_longform, ...}` |
+| `thread` | 结构化 thread 原始 JSON（posts / ancestors / replies / quoted） |
+
+`--media`：下载照片附件到 `~/workspace/x-thread-media/<post id>/`（默认 20 个、20MB 上限）。
+`--direct-network`：直接解析 DNS 并直连（fail-closed，不走代理）。
+
+## 4. MCP server
+
+```bash
+x-agent-reader-mcp                                # 默认 stdio
+x-agent-reader-mcp --transport sse --port 8000    # SSE，默认只绑 127.0.0.1
+```
+
+客户端配置（stdio）：
+
+```json
+{
+  "mcpServers": {
+    "x-agent-reader": {
+      "command": "x-agent-reader-mcp",
+      "args": []
+    }
+  }
+}
+```
+
+工厂已带 `.mcp.json` / `mcp.json`（Claude Code 插件用 `uv run --directory ${CLAUDE_PLUGIN_ROOT} --extra mcp x-agent-reader-mcp`）。
+
+5 个工具：
+
+| 工具 | 入参 | 说明 |
+|---|---|---|
+| `read_url` | `{"url": str}` | 读一个 URL，返回 payload + receipt |
+| `read_batch` | `{"urls": [str]}` | 批量读 |
+| `list_inbox` | `{}` | 看收件箱 |
+| `detect_platform` | `{"url": str}` | 判平台（x / youtube / …） |
+| **`read_x_thread`** | `{"url": str}` | 超集新增：X 全线程深度读 |
+
+外部绑定默认被拒（`--host 0.0.0.0` 需显式 `--allow-external`）。
+
+## 5. Agent Skills
+
+`skills/` 下有 4 个 skill（都是 SKILL.md 形态）：
+
+| skill | 用途 |
+|---|---|
+| `x-agent-reader` | 主 skill：读原文 + 证据契约（先确认 source coverage，再分析） |
+| `link-reader` | 「丢链接就读」工作流：读原文 → 说缺什么 → 解读 → 判断 |
+| `video` | 视频 / 播客：字幕 / 转录 / 总结 |
+| `analyzer` | 基于已读到的证据做结构化分析 |
+
+安装：
+
+```bash
+npx skills add siweimidu/x-agent-reader --skill x-agent-reader -g -y
+# 或 Windows PowerShell（同时装 x-agent-reader + x-post-fetch 两个技能）
+pwsh .\install.ps1
+```
+
+之后对宿主说「读一下这个链接 / 这条推文说了啥」即可。
+
+## 6. Web 证据回执页
+
+```bash
+x-agent-reader-web --host 127.0.0.1 --port 8787
+```
+
+浏览器打开 → 生成 Evidence Receipt。
+
+## 7. Python 库
+
+```python
+import asyncio
+from x_agent_reader.reader import UniversalReader
+
+async def main():
+    r = UniversalReader()
+    c = await r.read("https://x.com/alice/status/123456789")     # 普通读取
+    t = await r.read_thread("https://x.com/alice/status/123456789")  # 超集：X 全线程
+    print(c.content[:200], t.extra["thread_status"])
+
+asyncio.run(main())
+```
+
+## 8. Evidence Receipt 怎么看
+
+`receipt.status` 四态：
+
+| 状态 | 含义 |
+|---|---|
+| `PASS` | 原始来源（以及回答所需的关键媒体）确实读到 |
+| `PARTIAL` | 只读到一部分 / 还有未验证的层 |
+| `FAIL` | 取不到（登录墙 / 删除 / 空响应） |
+| `UNKNOWN` | 不足以确认 |
+
+`receipt.components` 是分项（`post_text`、`attached_media`、`thread`、`article_body`…），`gaps` 是缺口列表。
+关键字段在 `extra` 里：`fetch_method`、`post_id_verified`、`media_status`、`structure_status`、`quote_status`、`poll_status`、`article_status`、`thread_status`。
+
+和超集相关的两条：
+
+- `thread_status == "read"` → `components.thread == PASS`
+- 老 `thread_marker == true`（未读全线程）→ `components.thread == PARTIAL`、`thread_continuation_unread`
+
+## 9. 环境变量（`.env` 或 shell）
+
+| 变量 | 用途 |
+|---|---|
+| `GROQ_API_KEY` | 无字幕视频转写（whisper-large-v3） |
+| `TG_API_ID` / `TG_API_HASH` | Telegram 频道读取（Telethon） |
+| `OUTPUT_DIR` | 输出目录（默认 `./output`） |
+| `INBOX_FILE` | UnifiedInbox 路径（默认 `./unified_inbox.json`） |
+| `X_AGENT_READER_ALLOWED_PLATFORMS` | hosted 模式限制允许的平台（逗号分隔） |
+| `X_AGENT_READER_HOSTED=1` | hosted 上下文（屏蔽本地 secret） |
+
+完整文档：`docs/EVIDENCE_RECEIPT.md`（回执判据）、`docs/SUPERSET.md`（超集增量）、`install.md`（给 Agent 的安装指引）。

@@ -27,6 +27,9 @@ x-agent-reader doctor --json
 x-agent-reader-web --host 127.0.0.1 --port 8787
 ```
 
+Full usage guide (Chinese): [docs/USAGE.md](docs/USAGE.md) — install, CLI flags, `thread`,
+MCP config, Agent Skills, web, Python API, Evidence Receipt.
+
 ## Attribution
 
 - [x-reader](https://github.com/runesleo/x-reader) by Leo (MIT) — the complete source of the universal content layer.
