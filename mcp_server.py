@@ -8,6 +8,7 @@ from x_agent_reader.mcp_server import (
     mcp,
     read_batch,
     read_url,
+    read_x_thread,
     run_server,
 )
 
@@ -18,6 +19,7 @@ __all__ = [
     "mcp",
     "read_batch",
     "read_url",
+    "read_x_thread",
     "run_server",
 ]
 
