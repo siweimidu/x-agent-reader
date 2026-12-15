@@ -1,0 +1,47 @@
+[project]
+name = "x-agent-reader"
+version = "2.0.0"
+description = "Superset universal content reader for AI agents: x-reader's full source layer + deep X thread reading"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [
+    {name = "siweimidu"},
+    {name = "Leo", email = "runes.leo@gmail.com"},
+]
+keywords = ["agent-skill", "source-reader", "content-reader", "twitter", "video", "rss", "telegram", "bilibili", "xiaohongshu", "x-thread"]
+dependencies = [
+    "requests>=2.28",
+    "feedparser>=6.0",
+    "python-dotenv>=1.0",
+    "loguru>=0.7",
+    "idna>=3.6",  # For IDN/homograph attack protection in URL validation
+    "html5lib>=1.1",  # Builds generic pages the way browsers do before judging them
+]
+
+[project.urls]
+Homepage = "https://github.com/siweimidu/x-agent-reader"
+Repository = "https://github.com/siweimidu/x-agent-reader"
+Issues = "https://github.com/siweimidu/x-agent-reader/issues"
+
+[project.optional-dependencies]
+telegram = ["telethon>=1.34"]
+mcp = ["mcp[cli]>=1.0,<2"]
+browser = ["playwright>=1.40"]
+media = ["faster-whisper>=1.0"]
+all = ["telethon>=1.34", "mcp[cli]>=1.0,<2", "playwright>=1.40", "faster-whisper>=1.0"]
+
+[project.scripts]
+x-agent-reader = "x_agent_reader.cli:main"
+x-agent-reader-mcp = "x_agent_reader.mcp_server:main"
+x-agent-reader-web = "x_agent_reader.web_app:main"
+x-reader = "x_agent_reader.cli:main"
+x-reader-mcp = "x_agent_reader.mcp_server:main"
+x-reader-web = "x_agent_reader.web_app:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["x_agent_reader"]

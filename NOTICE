@@ -1,0 +1,15 @@
+# NOTICE
+
+x-agent-reader incorporates, under the MIT License:
+
+- **x-reader** — Universal Content Reader for AI agents
+  Copyright (c) 2026 Leo (@runes_leo)
+  https://github.com/runesleo/x-reader
+  The `x_agent_reader/` package, `skills/`, `tests/`, `docs/`, `examples/`, `benchmarks/`,
+  `deploy/`, `scripts/` are derived from x-reader v0.5.2 with the package name renamed.
+
+- **x-thread** — the X thread reader engine (`x_agent_reader/fetchers/x_thread.py`)
+  Original by nyanshiba (MIT); port and extensions by Museたん; article fallback by swizardlv.
+  Also shipped in this repo as the `x-post-fetch` skill.
+
+Both licenses are reproduced in LICENSE.

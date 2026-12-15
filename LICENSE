@@ -2,6 +2,8 @@ MIT License
 
 Copyright (c) 2026 siweimidu (this packaging)
 Portions:
+  x-reader universal content reader (c) 2026 Leo (@runes_leo), MIT
+    https://github.com/runesleo/x-reader — x_agent_reader/ source base.
   x_thread engine ported from nyanshiba's OpenCode plugin `x-thread` (MIT),
   extended by Museたん (https://github.com/nyanshiba/muse-tan),
   article fallback by swizardlv.

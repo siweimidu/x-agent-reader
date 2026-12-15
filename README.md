@@ -1,119 +1,101 @@
 # x-agent-reader
 
-**免浏览器、免登录、免 API key 读取 X（Twitter）帖子的 Agent 技能。**
+**x-reader 的超集 —— 给 AI Agent 的通用内容读取层（Universal Content Reader）+ X(Twitter) 全线程深度读取。**
 
-给一个 `x.com` / `twitter.com` 的帖子链接（或纯 post id），它把一条帖子连同上下文一次读全：正文、作者自己的完整 thread、他人的回复、引用帖、note 长文、以及 X Article 全文（可选下载配图）。
+`x-agent-reader` 以 [x-reader](https://github.com/runesleo/x-reader) v0.5.2 的完整源码（MIT）为底座：**x-reader 有的功能这里全都有**（同样的九类来源、同样的 Evidence Receipt 四态证据、同样的 CLI / MCP server / Web / 4 个 Agent Skills），并叠加了 x-reader 没有的 **X 全线程引擎**（本仓库 `x-post-fetch` 的原生能力）。
 
-引擎是**纯 Python 标准库单文件**，无第三方依赖、无需浏览器自动化，也没有登录/cookies/API key。适合任何能跑命令的 Agent（DSH / DeepSeek Harness、Claude Code、Codex、OpenCode……）或直接当 CLI 用。
+一条帖子、一篇文章、一段视频、一期播客，给一个 URL 就行；**读到了什么、没读到什么，由 Evidence Receipt 明说**。
 
 ---
 
-## 它能做什么
+## 和 x-reader 的差别
 
-| 能力 | 说明 |
-|---|---|
-| 单帖正文 | 一条帖子说了什么 |
-| 完整 thread | 沿作者的自回复链展平整条长贴 |
-| 他人回复 | 把「别人怎么回」和「作者自己说什么」分开列 |
-| 引用帖 | 递归读取被引用的帖子 |
-| note 长文 | 从页面 HTML 恢复 note 全文，展开 t.co 短链 |
-| X Article 全文 | 长文形式的 Article 也能取到完整正文（含标题、代码块） |
-| 配图下载 | `--media` 下载照片附件到本地（视频/GIF 暂不支持） |
-| 点赞数 | 通过 syndication 接口顺带给出 `favorite_count` |
-| 结构化输出 | `--json` 输出 JSON，便于二次处理 |
+| 能力 | x-reader | x-agent-reader |
+|---|---|---|
+| 9 类来源：X、网页、YouTube、Bilibili、播客、公众号、小红书、Telegram、RSS | ✅ | ✅ 同样全部保留 |
+| Evidence Receipt 四态：PASS / PARTIAL / FAIL / UNKNOWN | ✅ | ✅ |
+| CLI（单 URL、批量、`--json`、doctor、login、list、clear） | ✅ | ✅ |
+| MCP server（`read_url` / `read_batch` / `list_inbox` / `detect_platform`） | ✅ | ✅ + `read_x_thread` |
+| Web 证据回执页（`x-agent-reader-web`） | ✅ | ✅ |
+| 4 个 Agent Skills：x-reader / link-reader / video / analyzer | ✅ | ✅ |
+| 播客音频预览 · 短/长音频转写 · Groq Whisper | ✅ | ✅ |
+| URL 安全校验 · hosted 隔离 · usage metrics | ✅ | ✅ |
+| **X 整条作者 thread**（向上溯源到 root + 向下自回复链） | ❌ 只读单帖 | ✅ `x-agent-reader thread` |
+| **X 他人回复 / 引用帖 / note 全文 / X Article 全文（含代码块）** | ❌ | ✅ |
+| **线程覆盖进 Evidence Receipt**（`components.thread = PASS`） | ❌ `thread_marker` 只能标 PARTIAL | ✅ |
+| **`fetch_method: x_thread` 可信读取层** | ❌ | ✅ |
+| Python 库 `UniversalReader.read_thread(url)` | ❌ | ✅ |
 
-## 工作原理
+### 超集增量（相对 x-reader 多出来的东西）
 
-引擎只走 HTTPS，不加载浏览器：
+1. **X 全线程深度读** —— `x-agent-reader thread <x-status-url|post-id>`
+   从任意一条帖子上溯到 thread 根，再沿作者自回复链向下展平；列出他人回复、递归引用帖、note 长文（页面 HTML 恢复）、X Article 全文（含标题、代码块）；带 `favorite_count`；`--media` 下载照片附件。
+   ```bash
+   x-agent-reader thread https://x.com/alice/status/123456789 --json
+   x-agent-reader thread 123456789 --json          # 也可以只给 post id
+   x-agent-reader thread https://x.com/alice/status/123456789 --media --direct-network
+   ```
+2. **evidence 判据补全** —— thread 读到完：`receipt.components.thread = PASS`；读到一半：`thread_continuation_partial`；老的 `thread_marker=true` 行为不变。
+   额外字段：`thread_status`（read/partial）、`thread_posts`、`thread_ancestors`、`thread_replies`、`thread_quoted`、`thread_root_id`、`thread_diagnostics`。
+3. **MCP 新工具** —— `read_x_thread(url)`，返回与 CLI `--json` 同形的 payload + receipt + thread 原始 JSON。
+4. **Python API** —— `UniversalReader.read_thread(url)`。
+5. **`fetch_method: x_thread`** 加入 `_VERIFIED_X_METHODS`，与 oembed / fxtwitter / playwright 同级可信。
 
-- `cdn.syndication.twimg.com/tweet-result` —— 取帖子正文（无鉴权）；
-- `x.com` 的 status 页面（未登录 HTML）—— 仅作为 ID 索引和 note-tweet 全文来源，原始 HTML 不外泄。
+---
 
-整条 thread 大约只花两次 TCP 连接，NAT 友好。设置了 `HTTPS_PROXY`/`HTTP_PROXY` 时用显式 CONNECT 隧道；想无视代理直连可用 `--direct-network`（fail-closed，直连失败退出码 4，不会回退代理）。
+## x-reader 原有的功能（全部保留）
+
+- **通用读取层**：X/Twitter、普通网页/文章、YouTube、Bilibili、小宇宙 / Apple Podcasts、微信公众号、小红书、Telegram、RSS。
+- **Evidence Receipt**：`PASS` 原始来源以及回答所需的关键媒体都已读取 / `PARTIAL` 只读到部分 / `FAIL` 无法可靠获取 / `UNKNOWN` 不足以确认。
+  - `x-agent-reader <url> --json` 在 payload 里附 `receipt`（`status` / `reason_code` / `components` / `gaps` / …）。
+- **CLI**：`x-agent-reader <url> [--json]`、批量、`x-agent-reader doctor [--json]`、`x-agent-reader login <platform>`、`x-agent-reader list|clear`、播客 `--media-preview-seconds` / `--media-full-short` / `--media-full-long`。
+- **MCP server**：`x-agent-reader-mcp`（`read_url` / `read_batch` / `list_inbox` / `detect_platform`）。
+- **Web**：`x-agent-reader-web --host 127.0.0.1 --port 8787`。
+- **4 个 Agent Skills**：`skills/x-agent-reader`（拉原文 + 证据契约）、`skills/link-reader`（丢链接就读）、`skills/video`（视频/播客转录）、`skills/analyzer`（基于证据分析）。
+- **音频**：播客音频预览、短音频 / 长音频（<=64 MiB、<=90 min，可续传）全量转写；Groq Whisper `whisper-large-v3`。
 
 ## 快速开始
 
 ```bash
-# 直接把技能目录里的引擎当 CLI 跑
-export HTTPS_PROXY=http://127.0.0.1:7897     # 需要代理时才设
-python3 x-post-fetch/bin/connector/x_thread.py "https://x.com/jack/status/20"
+# 安装（或直接 pip install -e ".[mcp]"）
+pip install "x-agent-reader @ git+https://github.com/siweimidu/x-agent-reader.git"
+
+x-agent-reader https://x.com/elonmusk/status/123456 --json   # x-reader 同款通用读取 + receipt
+x-agent-reader thread https://x.com/alice/status/123456 --json # 超集：X 全线程深度读
+x-agent-reader doctor --json                                  # 只读自检
+x-agent-reader-web --host 127.0.0.1 --port 8787               # Evidence Receipt 网页
 ```
 
-输出示例：
+老名字 `x-reader` / `x-reader-mcp` / `x-reader-web` 仍作为 console script 的别名保留。
 
-```
-[x-thread] @jack / 1 posts / root=20 / start=20
-
-1. 20 · 2006-03-21T20:50:14.000Z · fav 324611
-just setting up my twttr
-
-[x-thread] replies by others (3):
-- ... @lexfridman ... → 20
-  @jack Hello from the future
-...
-```
-
-### 参数
-
-```text
-x_thread.py <status-url | post-id> [--json] [--mode thread|post] [--media]
-```
-
-| 参数 | 作用 |
-|---|---|
-| `<url 或 id>` | 标准 status 链接、mirror/oembed 链接，或纯 post id |
-| `--mode thread` | 默认，尽量展平整条 thread |
-| `--mode post` | 只取单帖，更快；长文可能被截断 |
-| `--media` | 下载照片附件并列出本地路径 |
-| `--json` | 输出结构化 JSON |
-
-退出码：`0` 成功，`2` 目标非法，`3` 起始帖不可用，`4` 抓取失败。
-
-## 安装
-
-### 装进 DSH（DeepSeek Harness）
-
-把 `x-post-fetch/` 整个文件夹放到 `~/.dsh/skills/` 下即可（Windows：`%USERPROFILE%\.dsh\skills\x-post-fetch`），DSH 会自动识别为技能。或直接跑仓库里的 `install.ps1`：
-
-```powershell
-pwsh -File .\install.ps1
-```
-
-### 其它 Agent / 纯 CLI
-
-引擎 `x-post-fetch/bin/connector/x_thread.py` 是零依赖的标准库脚本，任何有 Python 3.8+ 的环境都能直接执行，无需安装。把 `x-post-fetch/SKILL.md` 的用法告诉你的 Agent，或直接命令行调用。
-
-## 限制
-
-- 用的是 X **非官方、未文档化**的 syndication 端点，可能随时变更或失效；突然报错优先怀疑上游变动。
-- 定位是**读单条帖子**，不做批量采集、不做轮询。
-- 未登录页面暴露的回复列表是**下限**（是 floor，不是总数），脚本会在结尾用 `notes` 标注。
-- `--mode post` 下超长文可能截断，需要全文用默认的 thread 模式。
-- 视频 / GIF 不下载，仅支持照片附件。
-
-## 目录结构
+## 仓库结构
 
 ```
 x-agent-reader/
-├── README.md
-├── LICENSE
-├── install.ps1
-└── x-post-fetch/
-    ├── SKILL.md
-    └── bin/connector/
-        ├── x_thread.py      # 引擎（纯标准库）
-        ├── directnet.py     # --direct-network 直连传输（懒加载）
-        ├── zone.hosts       # 直连模式的主机名钉定
-        ├── CONNECTOR.md     # 完整命令/输出/错误码说明
-        └── README.md        # connector 原始说明
+├── x_agent_reader/          # 通用读取层（x-reader 全量源码改名而来）
+│   ├── cli.py               # x-agent-reader CLI（含 thread 子命令）
+│   ├── reader.py            # UniversalReader（含 read_thread）
+│   ├── evidence.py          # Evidence Receipt 状态机（含 thread 覆盖）
+│   ├── schema.py            # UnifiedContent
+│   ├── mcp_server.py        # MCP server（+ read_x_thread）
+│   ├── web_app.py           # 证据回执网页
+│   ├── doctor.py            # doctor 自检
+│   └── fetchers/
+│       ├── x_thread.py      # ★ x-post-fetch 全线程引擎（vendored）
+│       ├── x_thread_bridge.py # ★ x_thread → from_twitter payload 桥
+│       ├── twitter.py ...   # 原有 9 类来源 fetcher
+├── skills/                 # x-agent-reader / link-reader / video / analyzer
+├── x-post-fetch/            # 原 x-post-fetch 技能 + 引擎（原样保留）
+├── tests/                  # x-reader 全量测试 + test_x_thread_integration.py
+├── docs/                   # EVIDENCE_RECEIPT 等
+└── README.md / LICENSE / pyproject.toml
 ```
 
 ## 致谢与来源
 
-- 原典 `x-thread`：**nyanshiba**（MIT）。
-- 移植与扩展（thread/引用/note、Muse connector 封装）：**Museたん**（nyanshiba 的 partner），仓库 [nyanshiba/muse-tan](https://github.com/nyanshiba/muse-tan)。
-- 文章补全回退：**swizardlv**（PR #1）。
-- 本仓库把它整理为可独立运行、可安装进 DSH 的技能包。
+- [x-reader](https://github.com/runesleo/x-reader)（作者 Leo，MIT）—— 通用内容读取层的完整来源。
+- `x-post-fetch` / `x_thread` engine：原典 `x-thread`（nyanshiba，MIT），移植与扩展 Museたん，文章补全回退 swizardlv。
+- 本仓库把两者合并为超集：x-reader 的全部能力 + X 全线程深度读。
 
 ## 许可
 

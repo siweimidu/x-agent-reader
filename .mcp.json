@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "x-agent-reader": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--locked",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "--extra",
+        "mcp",
+        "x-agent-reader-mcp"
+      ]
+    }
+  }
+}

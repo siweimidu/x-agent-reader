@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "x-agent-reader": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "x-agent-reader[mcp] @ git+https://github.com/siweimidu/x-agent-reader@4925301063971087e1bc54d218e849db183a4eee",
+        "x-agent-reader-mcp"
+      ]
+    }
+  }
+}
