@@ -294,3 +294,14 @@ class UniversalReader:
             if self.inbox.add(content):
                 self.inbox.save()
         return content
+
+    async def analyze_x_thread(self, url: str, *, top: int = 10,
+                               direct_network: bool = False) -> dict:
+        """x-agent-reader superset: engagement analytics for an X thread/post."""
+        from x_agent_reader.analytics import analyze_thread
+        from x_agent_reader.fetchers.x_thread_bridge import read_thread
+
+        data = await read_thread(url, direct_network=direct_network)
+        report = analyze_thread(data.get("thread_json") or {}, top=top)
+        report["thread_status"] = data.get("thread_status")
+        return report

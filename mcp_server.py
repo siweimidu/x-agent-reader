@@ -2,6 +2,7 @@
 """Backward-compatible source checkout entrypoint for the packaged MCP server."""
 
 from x_agent_reader.mcp_server import (
+    analyze_x_thread,
     detect_platform,
     list_inbox,
     main,
@@ -13,6 +14,7 @@ from x_agent_reader.mcp_server import (
 )
 
 __all__ = [
+    "analyze_x_thread",
     "detect_platform",
     "list_inbox",
     "main",

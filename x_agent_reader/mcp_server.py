@@ -105,6 +105,30 @@ async def read_x_thread(url: str) -> str:
         }, ensure_ascii=False, indent=2)
 
 
+@mcp.tool()
+async def analyze_x_thread(url: str) -> str:
+    """Analyse an X thread/post: engagement stats, top replies by likes and reply count, top reply authors."""
+    from x_agent_reader.analytics import analyze_thread
+    from x_agent_reader.fetchers.x_thread_bridge import read_thread
+    from x_agent_reader.schema import from_twitter
+
+    try:
+        data = await read_thread(url)
+        report = analyze_thread(data.get("thread_json") or {})
+        report["thread_status"] = data.get("thread_status")
+        report["receipt"] = build_receipt(from_twitter(data).to_dict(), requested_url=url)
+        return json.dumps(report, ensure_ascii=False, indent=2)
+    except Exception as exc:
+        return json.dumps({
+            "ok": False,
+            "error": "Source read or evidence verification failed",
+            "error_type": type(exc).__name__,
+            "receipt": failure_receipt(
+                url, "source_fetch_failed", "x-agent-reader could not produce a reliable source result",
+            ),
+        }, ensure_ascii=False, indent=2)
+
+
 def run_server(transport: str, host: str, port: int) -> None:
     """Run FastMCP using the configuration surface supported by MCP 1.x."""
 

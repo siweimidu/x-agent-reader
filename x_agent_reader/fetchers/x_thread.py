@@ -1098,7 +1098,9 @@ def to_json(t: Thread) -> dict:
         "author": t.posts[0]["author"] if t.posts else None,
         "posts": [shape(p) for p in t.posts],
         "ancestors": [shape(p) for p in t.ancestors],
-        "replies": [shape(p, fav=False) for p in t.replies],
+        # x-agent-reader: replies keep favorite_count too so the analytics layer
+        # can rank comments by likes (it was previously dropped by fav=False).
+        "replies": [shape(p) for p in t.replies],
         "quoted": [_shape_quoted(q) for q in t.quoted],
         "excluded": t.excluded,
         "diagnostics": {

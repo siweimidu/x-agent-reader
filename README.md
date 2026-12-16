@@ -25,6 +25,7 @@
 | **线程覆盖进 Evidence Receipt**（`components.thread = PASS`） | ❌ `thread_marker` 只能标 PARTIAL | ✅ |
 | **`fetch_method: x_thread` 可信读取层** | ❌ | ✅ |
 | Python 库 `UniversalReader.read_thread(url)` | ❌ | ✅ |
+| **帖子数据分析：评论点赞榜 / 回复榜 / 总览 stats** | ❌ | ✅ `x-agent-reader analyze` |
 
 ### 超集增量（相对 x-reader 多出来的东西）
 
@@ -40,6 +41,12 @@
 3. **MCP 新工具** —— `read_x_thread(url)`，返回与 CLI `--json` 同形的 payload + receipt + thread 原始 JSON。
 4. **Python API** —— `UniversalReader.read_thread(url)`。
 5. **`fetch_method: x_thread`** 加入 `_VERIFIED_X_METHODS`，与 oembed / fxtwitter / playwright 同级可信。
+6. **帖子数据分析** —— `x-agent-reader analyze <x-status-url|post-id> [--json] [--top N]`
+   总览（主帖总赞/均值/最高、可见回复数/作者数/评论总赞、嵌套回复/最大深度/引用帖）+ 评论点赞榜 + 评论回复榜 + 线程主帖点赞榜 + 评论者活跃榜。
+   ```bash
+   x-agent-reader analyze https://x.com/alice/status/123456789 --json --top 10
+   ```
+7. **MCP `analyze_x_thread(url)` / Python `UniversalReader.analyze_x_thread(url)`**
 
 ---
 
@@ -62,13 +69,14 @@ pip install "x-agent-reader @ git+https://github.com/siweimidu/x-agent-reader.gi
 
 x-agent-reader https://x.com/elonmusk/status/123456 --json   # x-reader 同款通用读取 + receipt
 x-agent-reader thread https://x.com/alice/status/123456 --json # 超集：X 全线程深度读
+x-agent-reader analyze https://x.com/alice/status/123456 --json # 超集：帖子数据分析
 x-agent-reader doctor --json                                  # 只读自检
 x-agent-reader-web --host 127.0.0.1 --port 8787               # Evidence Receipt 网页
 ```
 
 老名字 `x-reader` / `x-reader-mcp` / `x-reader-web` 仍作为 console script 的别名保留。
 
-**完整使用教程 → [docs/USAGE.md](docs/USAGE.md)**：安装、CLI 全参数、`thread` 子命令、
+**完整使用教程 → [docs/USAGE.md](docs/USAGE.md)**：安装、CLI 全参数、`thread` / `analyze` 子命令、
 MCP 配置、4 个 Agent Skill、Web 页、Python API、Evidence Receipt 读法、环境变量。
 
 ## 仓库结构
@@ -76,11 +84,12 @@ MCP 配置、4 个 Agent Skill、Web 页、Python API、Evidence Receipt 读法�
 ```
 x-agent-reader/
 ├── x_agent_reader/          # 通用读取层（x-reader 全量源码改名而来）
-│   ├── cli.py               # x-agent-reader CLI（含 thread 子命令）
-│   ├── reader.py            # UniversalReader（含 read_thread）
+│   ├── cli.py               # x-agent-reader CLI（含 thread / analyze 子命令）
+│   ├── reader.py            # UniversalReader（含 read_thread / analyze_x_thread）
 │   ├── evidence.py          # Evidence Receipt 状态机（含 thread 覆盖）
 │   ├── schema.py            # UnifiedContent
-│   ├── mcp_server.py        # MCP server（+ read_x_thread）
+│   ├── analytics.py         # ★ 帖子数据分析（stats + 评论点赞/回复榜）
+│   ├── mcp_server.py        # MCP server（+ read_x_thread / analyze_x_thread）
 │   ├── web_app.py           # 证据回执网页
 │   ├── doctor.py            # doctor 自检
 │   └── fetchers/
@@ -89,7 +98,7 @@ x-agent-reader/
 │       ├── twitter.py ...   # 原有 9 类来源 fetcher
 ├── skills/                 # x-agent-reader / link-reader / video / analyzer
 ├── x-post-fetch/            # 原 x-post-fetch 技能 + 引擎（原样保留）
-├── tests/                  # x-reader 全量测试 + test_x_thread_integration.py
+├── tests/                  # x-reader 全量测试 + test_x_thread_integration.py + test_analytics.py
 ├── docs/                   # EVIDENCE_RECEIPT 等
 └── README.md / LICENSE / pyproject.toml
 ```

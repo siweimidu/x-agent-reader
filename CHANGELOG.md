@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.1.0] - 2026-12-16
+
+**Post analytics — engagement stats and reply leaderboards for X posts.**
+
+### Added
+
+- `x-agent-reader analyze <x-status-url|post-id> [--json] [--top N] [--direct-network]`
+  — engagement stats (thread likes, reply counts, reply depth) + reply leaderboards
+  (by likes / by reply count / top reply authors).
+- `x_agent_reader/analytics.py` — `analyze_thread()` + `format_analysis()`.
+- MCP tool `analyze_x_thread(url)`; Python `UniversalReader.analyze_x_thread(url)`.
+- `x_thread.to_json()` replies now keep `favorite_count` (was dropped by fav=False).
+- `tests/test_analytics.py`.
+
+### Changed
+
+- Version 2.1.0.
+
 ## [2.0.0] - 2026-12-15
 
 **x-agent-reader 2.0.0 — x-reader 的超集。**

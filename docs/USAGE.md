@@ -43,6 +43,9 @@ x-agent-reader --help                 # 全部用法
 # X 全线程深度读（超集新增）
 x-agent-reader thread <x-status-url|post-id> [--json] [--media] [--direct-network]
 
+# 帖子数据分析（超集新增）
+x-agent-reader analyze <x-status-url|post-id> [--json] [--top N] [--direct-network]
+
 # 播客/音频（需显式开启）
 x-agent-reader <podcast-url> --media-preview-seconds 12 --json   # 1–30 秒本地 ASR，永远 PARTIAL
 x-agent-reader <podcast-url> --media-full-short --json            # <=2 MiB / <=120 s 全量
@@ -112,6 +115,34 @@ x-agent-reader thread https://x.com/alice/status/123456789 --media --direct-netw
 `--media`：下载照片附件到 `~/workspace/x-thread-media/<post id>/`（默认 20 个、20MB 上限）。
 `--direct-network`：直接解析 DNS 并直连（fail-closed，不走代理）。
 
+## 3.1 帖子数据分析 —— `x-agent-reader analyze`
+
+`thread` 拉回来的原始数据可以直接算成统计：这条帖子总赞多少、哪条评论点赞最高、哪条评论回复最多。
+
+```bash
+x-agent-reader analyze https://x.com/alice/status/123456789
+x-agent-reader analyze 123456789 --json --top 10
+x-agent-reader analyze https://x.com/alice/status/123456789 --top 5 --direct-network
+```
+
+`--json` 字段：
+
+| 字段 | 含义 |
+|---|---|
+| `stats.thread_posts` / `thread_likes_total` / `thread_likes_avg` / `thread_likes_max` | 线程帖数、主帖总赞、均值、最高 |
+| `stats.replies_visible` / `reply_authors` / `replies_likes_total` / `replies_likes_avg` / `replies_likes_max` | 可见回复数、作者数、评论点赞统计 |
+| `stats.nested_replies` / `reply_depth_max` | 嵌套回复条数、最大回复深度 |
+| `stats.quoted_posts` / `excluded` | 引用帖数、被折叠数 |
+| `top_replies` | 评论点赞榜：`rank` / `id` / `author` / `text` / `likes` / `replies` / `engagement` / `created_at` / `url` |
+| `top_replies_by_replies` | 评论回复榜（按 `replies` 排） |
+| `top_posts` | 线程主帖点赞榜 |
+| `top_reply_authors` | 评论者活跃榜（条数 / 累计赞 / 最高赞） |
+| `notes` | 口径说明 |
+
+口径：`replies` = 可见回复里 `parent` 指向该评论的条数（下界）；`engagement = likes + 2 * replies`；
+曝光量 / 转发数未公开，不纳入指标。回复样本只是公开页可见的部分。
+无 `--json` 时打印中文报告（总览 → 评论点赞榜 → 评论回复榜 → 评论者活跃榜）。
+
 ## 4. MCP server
 
 ```bash
@@ -134,7 +165,7 @@ x-agent-reader-mcp --transport sse --port 8000    # SSE，默认只绑 127.0.0.1
 
 工厂已带 `.mcp.json` / `mcp.json`（Claude Code 插件用 `uv run --directory ${CLAUDE_PLUGIN_ROOT} --extra mcp x-agent-reader-mcp`）。
 
-5 个工具：
+6 个工具：
 
 | 工具 | 入参 | 说明 |
 |---|---|---|
@@ -143,6 +174,7 @@ x-agent-reader-mcp --transport sse --port 8000    # SSE，默认只绑 127.0.0.1
 | `list_inbox` | `{}` | 看收件箱 |
 | `detect_platform` | `{"url": str}` | 判平台（x / youtube / …） |
 | **`read_x_thread`** | `{"url": str}` | 超集新增：X 全线程深度读 |
+| **`analyze_x_thread`** | `{"url": str}` | 超集新增：帖子数据分析（stats + 评论榜） |
 
 外部绑定默认被拒（`--host 0.0.0.0` 需显式 `--allow-external`）。
 
@@ -186,6 +218,8 @@ async def main():
     c = await r.read("https://x.com/alice/status/123456789")     # 普通读取
     t = await r.read_thread("https://x.com/alice/status/123456789")  # 超集：X 全线程
     print(c.content[:200], t.extra["thread_status"])
+    a = await r.analyze_x_thread("https://x.com/alice/status/123456789")  # 超集：帖子数据分析
+    print(a["top_replies"][0]["author"], a["stats"]["replies_visible"])
 
 asyncio.run(main())
 ```

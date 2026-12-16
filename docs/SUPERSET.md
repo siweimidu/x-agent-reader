@@ -53,6 +53,21 @@ x-agent-reader thread <x-status-url | post-id> [--json] [--media] [--direct-netw
 | Python | `UniversalReader.read_thread(url)` |
 | 桥 | `x_agent_reader.fetchers.x_thread_bridge.read_thread_sync(url)` |
 
+## 增量 4：帖子数据分析（`x-agent-reader analyze`）
+
+`x_agent_reader/analytics.py` 纯函数读 `x_thread.to_json()` 的 dict，不额外联网：
+
+- `analyze_thread(thread_json, top=10) -> dict`：
+  - `stats`：thread_posts / thread_likes_total / thread_likes_avg / thread_likes_max；
+    replies_visible / reply_authors / replies_likes_total / replies_likes_avg / replies_likes_max；
+    nested_replies / reply_depth_max / quoted_posts / excluded
+  - `top_replies`（评论点赞榜）、`top_replies_by_replies`（评论回复榜）、`top_posts`、`top_reply_authors`、`notes`
+- `format_analysis(report)`：中文文本报告
+- CLI: `x-agent-reader analyze <x-status-url|post-id> [--json] [--top N] [--direct-network]`
+- MCP `analyze_x_thread(url)`；Python `UniversalReader.analyze_x_thread(url)`
+- `x_thread.to_json()` 的 replies 现在保留 `favorite_count`（原来 `shape(p, fav=False)` 丢掉了）→ 评论能按赞排名
+- `tests/test_analytics.py`
+
 ## 测试
 
 `tests/test_x_thread_integration.py`（8 个）：

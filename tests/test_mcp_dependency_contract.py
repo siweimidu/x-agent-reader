@@ -74,6 +74,7 @@ PUBLISHED_TOOL_ARGUMENTS = {
     "detect_platform": {"url": {"type": "string"}},
     # x-agent-reader superset: full X thread read (x-post-fetch engine)
     "read_x_thread": {"url": {"type": "string"}},
+    "analyze_x_thread": {"url": {"type": "string"}},
 }
 
 

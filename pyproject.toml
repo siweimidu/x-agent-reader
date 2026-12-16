@@ -1,6 +1,6 @@
 [project]
 name = "x-agent-reader"
-version = "2.0.0"
+version = "2.1.0"
 description = "Superset universal content reader for AI agents: x-reader's full source layer + deep X thread reading"
 readme = "README.md"
 license = {text = "MIT"}

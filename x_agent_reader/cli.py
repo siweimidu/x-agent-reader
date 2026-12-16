@@ -184,6 +184,37 @@ def cmd_clear():
         print("📦 Inbox is already empty")
 
 
+def cmd_analyze(url: str, json_output: bool = False, top: int = 10,
+                direct_network: bool = False):
+    """x-agent-reader superset: engagement analytics for an X thread/post.
+
+    Stats overview + reply leaderboards (by likes, by reply count) + top
+    reply authors, computed from the x_thread payload (no extra network).
+    """
+    from x_agent_reader.analytics import analyze_thread, format_analysis
+    from x_agent_reader.fetchers.x_thread_bridge import read_thread_sync
+    from x_agent_reader.schema import from_twitter
+
+    try:
+        data = read_thread_sync(url, direct_network=direct_network)
+        report = analyze_thread(data.get("thread_json") or {}, top=top)
+    except Exception as e:
+        if json_output:
+            print(json.dumps(_read_error_payload(e, url), ensure_ascii=False))
+        else:
+            print(f"❌ {e}")
+        sys.exit(1)
+
+    if json_output:
+        payload = from_twitter(data).to_dict()
+        out = dict(report)
+        out["thread_status"] = data.get("thread_status")
+        out["receipt"] = build_receipt(payload, requested_url=url)
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+    else:
+        print(format_analysis(report))
+
+
 def cmd_login(platform: str, headless: bool = False):
     """Open browser for manual login to a platform."""
     from x_agent_reader.login import login
@@ -234,6 +265,9 @@ Usage:
     x-agent-reader thread <x-status-url|post-id> [--json] [--media] [--direct-network]
                                 X full-thread deep read: whole author thread, replies,
                                 quotes, note text and X Article text (x-post-fetch engine)
+    x-agent-reader analyze <x-status-url|post-id> [--json] [--top N] [--direct-network]
+                                X post analytics: engagement stats, top replies by likes
+                                and by reply count, top reply authors
     x-agent-reader login <platform>   Login to a platform (saves session for browser fallback)
     x-agent-reader doctor [--json]    Check what is ready and what is missing (read-only)
     x-agent-reader list               Show inbox contents
@@ -302,6 +336,36 @@ Examples:
                 code=1,
             )
         cmd_thread(rest[0], json_output=json_output, media=media, direct_network=direct_network)
+        return
+
+    if cmd == "analyze":
+        rest = args[1:]
+        direct_network = "--direct-network" in rest
+        rest = [arg for arg in rest if arg != "--direct-network"]
+        top = 10
+        for i, arg in enumerate(list(rest)):
+            if arg == "--top" or arg.startswith("--top="):
+                if arg.startswith("--top="):
+                    raw = arg.split("=", 1)[1]
+                    rest = rest[:i] + rest[i + 1:]
+                else:
+                    if i + 1 >= len(rest):
+                        usage_error("Missing number after --top", code=1)
+                    raw = rest[i + 1]
+                    rest = rest[:i] + rest[i + 2:]
+                try:
+                    top = int(raw)
+                except ValueError:
+                    usage_error("--top must be an integer", code=1)
+                if not 1 <= top <= 100:
+                    usage_error("--top must be between 1 and 100", code=1)
+                break
+        if len(rest) != 1:
+            usage_error(
+                "Usage: x-agent-reader analyze <x-status-url|post-id> [--json] [--top N] [--direct-network]",
+                code=1,
+            )
+        cmd_analyze(rest[0], json_output=json_output, top=top, direct_network=direct_network)
         return
 
     if cmd == "login":

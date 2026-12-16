@@ -1,7 +1,7 @@
 {
   "name": "x-agent-reader",
   "displayName": "x-agent-reader",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "x-reader superset: universal content reader for AI agents -- X/Twitter, articles, YouTube, Bilibili, podcasts, WeChat, Xiaohongshu, Telegram, RSS + Evidence Receipt + X full-thread deep read.",
   "author": {
     "name": "Leo"
