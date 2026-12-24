@@ -289,9 +289,11 @@ class TwitterFetcherHelpersTest(unittest.TestCase):
             self.assertEqual(reply["structure_status"], "unknown", (replied, status))
         plain = twitter._structure_from_fxtwitter(dict(base, replying_to=None, replying_to_status=None))
         self.assertEqual(plain["structure_status"], "verified")  # FxTwitter's shape for a post that is not a reply
-        response = MagicMock()
-        response.json.return_value = {"tweet": {"id": "123", "text": [None], "author": {"screen_name": "a"}}}
-        with patch.object(twitter.requests, "get", return_value=response):
+        with patch.object(
+            twitter.fx_api,
+            "status",
+            return_value={"status": {"id": "123", "text": [None], "author": {"screen_name": "a"}}},
+        ):
             with self.assertRaises(ValueError):
                 twitter._fetch_via_fxtwitter("https://x.com/runesleo/status/123")
 
@@ -327,17 +329,23 @@ class TwitterFetcherHelpersTest(unittest.TestCase):
 
         oembed_other = {"text": "A full public post that is long enough to use directly.", "post_id": "999",
                         "author": "Leo", "title": "A full public post", "media_status": "unknown"}
-        response = MagicMock()
-        response.json.return_value = {"tweet": {"id": "999", "text": "other post", "author": {}}}
         with patch.object(twitter, "_fetch_via_oembed", return_value=oembed_other), \
-                patch.object(twitter.requests, "get", return_value=response), \
+                patch.object(
+                    twitter.fx_api,
+                    "status",
+                    return_value={"status": {"id": "999", "text": "other post", "author": {}}},
+                ), \
                 patch.object(twitter, "_fetch_article_via_jina", side_effect=RuntimeError("no")), \
                 patch.object(twitter, "fetch_via_jina", side_effect=RuntimeError("no")), \
                 patch.dict("os.environ", {"X_AGENT_READER_HOSTED": "1"}):
             with self.assertRaises(RuntimeError):
                 asyncio.run(twitter.fetch_twitter("https://x.com/runesleo/status/123"))
         with self.assertRaisesRegex(ValueError, "different post"):
-            with patch.object(twitter.requests, "get", return_value=response):
+            with patch.object(
+                twitter.fx_api,
+                "status",
+                return_value={"status": {"id": "999", "text": "other post", "author": {}}},
+            ):
                 twitter._fetch_via_fxtwitter("https://x.com/runesleo/status/123")
 
     def test_fxtwitter_structure_appends_quote_and_poll_and_flags_articles(self):

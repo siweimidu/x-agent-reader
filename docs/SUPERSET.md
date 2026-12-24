@@ -80,3 +80,18 @@ x-agent-reader thread <x-status-url | post-id> [--json] [--media] [--direct-netw
 - bridge 对 Thread 对象映射（mock build/to_json/render）
 - CLI `--help` 有 thread 命令
 - `UniversalReader.read_thread` 存在
+
+## 增量 4：fxtwitter API v2 全接口 + proxifly 临时代理池（v2.2.0）
+
+| 文件 | 作用 |
+|---|---|
+| `x_agent_reader/fetchers/fx_api.py` | fxtwitter v2 客户端：16 条路由、Article 渲染、限流预算、换代理重试、search 回退 |
+| `x_agent_reader/fetchers/proxy_pool.py` | proxifly/free-proxy-list 代理池：缓存、协议筛选、冷却、轮换、探测 |
+| `x_agent_reader/fx_cli.py` | `x-agent-reader x ...` 与 `x-agent-reader proxy ...` 子命令 |
+| `docs/FX_API_V2.md` | 接口表、环境变量、实测坑、系统提示词片段 |
+
+- 自定义 UA（浏览器 UA 会被 fxtwitter 拦）；每传输通道 1000 次/分本地预算
+- 403/429/451/5xx/超时自动轮换 proxifly 免费代理（`X_AGENT_READER_PROXY_MODE=auto|always|off`）
+- 单帖 extra.stats 带 views/likes/bookmarks/replies/reposts/quotes；X Article 按 Draft.js 块还原全文，引用帖 Article 一并展开
+- `/2/search` 503 时三层回退：`/2/search` → HTML 引擎 → `--from <handle>` 时间线关键词过滤
+- 新增 MCP 工具：`x_post` / `x_profile` / `x_trends` / `x_search`

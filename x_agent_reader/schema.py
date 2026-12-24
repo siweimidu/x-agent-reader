@@ -188,6 +188,12 @@ def from_twitter(data: dict) -> UnifiedContent:
     for key in ("structure_status", "quote_status", "poll_status", "article_status"):
         if data.get(key):
             extra[key] = data.get(key)
+    if isinstance(data.get("stats"), dict) and data["stats"]:
+        extra["stats"] = data["stats"]
+    if data.get("article_chars"):
+        extra["article_chars"] = data["article_chars"]
+    if data.get("timeline_count"):
+        extra["timeline_count"] = data["timeline_count"]
     if "thread_marker" in data:
         extra["thread_marker"] = bool(data.get("thread_marker"))
     if "post_id_verified" in data:

@@ -268,6 +268,16 @@ Usage:
     x-agent-reader analyze <x-status-url|post-id> [--json] [--top N] [--direct-network]
                                 X post analytics: engagement stats, top replies by likes
                                 and by reply count, top reply authors
+    x-agent-reader x status <id|url> [--json]
+                                fxtwitter v2 single post + full X Article text + stats
+    x-agent-reader x thread <id|url> [--json]
+                                fxtwitter v2 thread expansion
+    x-agent-reader x profile <handle|id:ID> [--json]
+                                fxtwitter v2 profile (statuses/articles/media/followers/...)
+    x-agent-reader x trends|search|conversation|...
+                                All 16 fxtwitter v2 endpoints — run 'x-agent-reader x --help'
+    x-agent-reader proxy status|refresh|test [--json]
+                                proxifly free-proxy pool used when the local IP is throttled
     x-agent-reader login <platform>   Login to a platform (saves session for browser fallback)
     x-agent-reader doctor [--json]    Check what is ready and what is missing (read-only)
     x-agent-reader list               Show inbox contents
@@ -336,6 +346,16 @@ Examples:
                 code=1,
             )
         cmd_thread(rest[0], json_output=json_output, media=media, direct_network=direct_network)
+        return
+
+    if cmd == "x":
+        from x_agent_reader.fx_cli import handle_x_command
+        handle_x_command(args[1:], json_output=json_output)
+        return
+
+    if cmd == "proxy":
+        from x_agent_reader.fx_cli import handle_proxy_command
+        handle_proxy_command(args[1:], json_output=json_output)
         return
 
     if cmd == "analyze":

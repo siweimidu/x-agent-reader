@@ -43,6 +43,21 @@ x_thread.py <status-url | post-id> [--json] [--mode thread|post] [--media]
 - `--media`：把配图（small 变体）下载到 `~/workspace/x-thread-media/<post id>/` 并返回路径。视频/GIF 不支持。图看不清时，从 `--json` 输出里取 `medium_url` 再抓大图。
 - `--json`：输出结构化 JSON，便于程序处理。
 
+### 单帖 / X Article 更快的一条路：fxtwitter API v2
+
+仓库 2.2.0 起内置 `x-agent-reader x ...`（见 `docs/FX_API_V2.md`）：
+
+```bash
+x-agent-reader x status "<status-url|id>" --json   # 单帖 + X Article 全文 + views/bookmarks
+x-agent-reader x thread "<status-url|id>"          # 串文
+x-agent-reader x profile "<handle|id:ID>"          # 主页
+```
+
+**调用 `api.fxtwitter.com` 必须用自定义 UA（例如 `MyBot/1.0` / 默认 `XAgentReader/2.2 ...`），
+浏览器 `Mozilla/5.0 ...` 会被直接拦截。** 每 IP 约 1000 次/分；被限流（403/429/5xx）时客户端
+自动轮换 proxifly 免费代理池（`X_AGENT_READER_PROXY_MODE=auto`）。`/2/search` 当前 503，用
+`x search <q> --from <handle>` 走时间线关键词过滤。
+
 ## 读结果
 
 - 首行 header 给出作者、帖子数、root ID、start ID；**先核对 start ID 与用户给的 URL 一致**再总结。

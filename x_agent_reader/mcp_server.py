@@ -129,6 +129,90 @@ async def analyze_x_thread(url: str) -> str:
         }, ensure_ascii=False, indent=2)
 
 
+def _fx_error(exc: Exception) -> str:
+    return json.dumps(
+        {
+            "ok": False,
+            "error": str(exc),
+            "error_type": type(exc).__name__,
+            "status": getattr(exc, "status", None),
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
+
+
+@mcp.tool()
+async def x_post(post: str) -> str:
+    """Fetch one X post via fxtwitter v2 (custom UA): full X Article text, quoted post, stats."""
+    from x_agent_reader.fetchers import fx_api
+
+    try:
+        data = fx_api.status(post)
+        tweet = data.get("status") if isinstance(data, dict) else None
+        return json.dumps(
+            {
+                "ok": True,
+                "source": "fxtwitter-v2",
+                "endpoint": "/2/status/{id}",
+                "post": fx_api.shape_status(tweet),
+                "raw": data,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    except Exception as exc:  # noqa: BLE001 - tool returns a stable JSON error
+        return _fx_error(exc)
+
+
+@mcp.tool()
+async def x_profile(handle: str) -> str:
+    """Fetch an X profile via fxtwitter v2: handle, @handle, id:<numeric> or profile URL."""
+    from x_agent_reader.fetchers import fx_api
+
+    try:
+        data = fx_api.profile(handle)
+        return json.dumps(
+            {"ok": True, "source": "fxtwitter-v2", "endpoint": "/2/profile/{handle}", "data": data},
+            ensure_ascii=False,
+            indent=2,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _fx_error(exc)
+
+
+@mcp.tool()
+async def x_trends() -> str:
+    """Fetch current X Explore trends via fxtwitter v2 (/2/trends)."""
+    from x_agent_reader.fetchers import fx_api
+
+    try:
+        data = fx_api.trends()
+        return json.dumps(
+            {"ok": True, "source": "fxtwitter-v2", "endpoint": "/2/trends", "data": data},
+            ensure_ascii=False,
+            indent=2,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _fx_error(exc)
+
+
+@mcp.tool()
+async def x_search(query: str) -> str:
+    """Keyword-search X posts via fxtwitter v2 with web fallback while /2/search is 503."""
+    from x_agent_reader.fetchers import fx_api
+
+    try:
+        data = fx_api.search(query)
+        return json.dumps(
+            {"ok": True, "source": data.get("source", "fxtwitter-v2"), "query": query, "data": data},
+            ensure_ascii=False,
+            indent=2,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _fx_error(exc)
+
+
 def run_server(transport: str, host: str, port: int) -> None:
     """Run FastMCP using the configuration surface supported by MCP 1.x."""
 

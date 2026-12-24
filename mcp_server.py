@@ -11,6 +11,10 @@ from x_agent_reader.mcp_server import (
     read_url,
     read_x_thread,
     run_server,
+    x_post,
+    x_profile,
+    x_search,
+    x_trends,
 )
 
 __all__ = [
@@ -23,6 +27,10 @@ __all__ = [
     "read_url",
     "read_x_thread",
     "run_server",
+    "x_post",
+    "x_profile",
+    "x_search",
+    "x_trends",
 ]
 
 

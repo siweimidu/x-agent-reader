@@ -75,6 +75,11 @@ PUBLISHED_TOOL_ARGUMENTS = {
     # x-agent-reader superset: full X thread read (x-post-fetch engine)
     "read_x_thread": {"url": {"type": "string"}},
     "analyze_x_thread": {"url": {"type": "string"}},
+    # fxtwitter API v2 (2.2.0): status/article, profile, trends, keyword search
+    "x_post": {"post": {"type": "string"}},
+    "x_profile": {"handle": {"type": "string"}},
+    "x_trends": {},
+    "x_search": {"query": {"type": "string"}},
 }
 
 

@@ -3,7 +3,7 @@
 X/Twitter fetcher — production-style fallback:
 
 1. X oEmbed probe (fast, no auth, good for public tweets)
-2. FxTwitter API (structured fallback for public tweets)
+2. FxTwitter API v2 (structured, custom UA, proxy-rotating; full Article text)
 3. X Article via Jina (public content; external cookies require explicit opt-in)
 4. Jina Reader (profiles and non-tweet X pages)
 5. Playwright + saved session (login-required content)
@@ -22,6 +22,7 @@ from typing import Dict, Any, Optional
 from urllib.parse import urlparse, urlunparse
 
 from x_agent_reader.fetchers.jina import fetch_via_jina
+from x_agent_reader.fetchers import fx_api
 
 
 FXTWITTER_API = "https://api.fxtwitter.com"
@@ -80,6 +81,91 @@ def _is_tweet_url(url: str) -> bool:
 def _is_article_url(url: str) -> bool:
     """Check if this is an X Article URL."""
     return _x_path(url, _ARTICLE_PATH) is not None
+
+
+_PROFILE_RESERVED = {
+    "i", "home", "search", "explore", "intent", "settings", "notifications",
+    "messages", "compose", "login", "signup", "tos", "privacy", "bookmarks",
+    "lists", "communities", "jobs",
+}
+
+
+def _profile_handle(url: str) -> Optional[str]:
+    """Return the handle for a plain x.com/<handle> profile URL, else None."""
+    parsed = urlparse(_normalize_x_url(url))
+    if (parsed.hostname or "") != "x.com":
+        return None
+    segments = [seg for seg in parsed.path.split("/") if seg]
+    if not segments:
+        return None
+    handle = segments[0]
+    if handle.lower() in _PROFILE_RESERVED:
+        return None
+    if len(segments) >= 2 and segments[1] in ("status", "statuses", "article"):
+        return None
+    if not _HANDLE.fullmatch(handle):
+        return None
+    return handle
+
+
+def _fetch_via_fx_profile(url: str, timeout: float = 15) -> Dict[str, Any]:
+    """Read an X profile (bio + stats + latest timeline) through fxtwitter v2."""
+    handle = _profile_handle(url)
+    if not handle:
+        raise ValueError(f"Cannot parse profile URL: {url}")
+    payload = fx_api.profile(handle, timeout=timeout)
+    user = payload.get("user") if isinstance(payload, dict) else None
+    if not isinstance(user, dict):
+        raise ValueError("FxTwitter profile payload has no user")
+    screen = str(user.get("screen_name") or handle)
+    name = str(user.get("name") or "")
+    lines = [f"@{screen}" + (f" — {name}" if name else "")]
+    if user.get("description"):
+        lines.append(str(user["description"]))
+    stat_bits = []
+    profile_stats = {}
+    for key in ("followers", "following", "statuses", "media_count", "likes"):
+        value = user.get(key)
+        if isinstance(value, int):
+            profile_stats[key] = value
+            stat_bits.append(f"{key}: {value}")
+    if stat_bits:
+        lines.append(" | ".join(stat_bits))
+    for key, label in (("location", "location"), ("website", "website"), ("joined", "joined")):
+        if user.get(key):
+            lines.append(f"{label}: {user[key]}")
+
+    posts = []
+    try:
+        timeline = fx_api.profile_statuses(screen, pages=1, count=20)
+        posts = timeline.get("results") or []
+    except fx_api.FxApiError as exc:
+        logger.warning(f"[Twitter] FxTwitter profile timeline unavailable ({exc})")
+    for post in posts[:20]:
+        if not isinstance(post, dict):
+            continue
+        text = fx_api.full_text(post).strip()
+        if not text and not post.get("url"):
+            continue
+        lines.append("\n---\n" + str(post.get("url") or "") + "\n" + text)
+
+    return {
+        "text": "\n".join(lines).strip(),
+        "author": f"@{screen}",
+        "url": url,
+        "title": f"@{screen}" + (f" — {name}" if name else ""),
+        "platform": "twitter",
+        "fetch_method": "fxtwitter_profile",
+        "media_status": "unknown",
+        "profile": {
+            "screen_name": screen,
+            "id": str(user.get("id") or ""),
+            "name": name,
+            "stats": profile_stats,
+        },
+        "timeline_count": len(posts),
+        "stats": profile_stats,
+    }
 
 
 def _article_url_from_status(url: str) -> Optional[str]:
@@ -164,24 +250,25 @@ def _session_cookie_header(platform: str = "twitter") -> Optional[str]:
 
 def _fetch_via_fxtwitter(url: str, timeout: float = 10) -> Dict[str, Any]:
     """
-    Fetch full tweet text via FxTwitter API.
-    Free, no auth, returns complete text (no truncation).
+    Fetch full tweet text via FxTwitter API v2 (`/2/status/{id}`).
+
+    The v2 payload carries the full X Article blocks (Draft.js), quoted post,
+    poll and engagement counts.  fx_api uses a custom (non-browser) User-Agent
+    and rotates through the proxifly free pool when the local IP is throttled.
     """
     match = _x_path(url, _STATUS_PATH)
     if not match:
         raise ValueError(f"Cannot parse tweet URL: {url}")
 
-    username, status_id = match.group("user") or "i", match.group("id")
-    api_url = f"{FXTWITTER_API}/{username}/status/{status_id}"
-
-    resp = requests.get(api_url, timeout=timeout)
-    resp.raise_for_status()
-    data = resp.json()
-
-    tweet = data.get("tweet") if isinstance(data, dict) else None
+    status_id = match.group("id")
+    payload = fx_api.status(status_id, timeout=timeout)
+    tweet = payload.get("status") if isinstance(payload, dict) else None
     if not isinstance(tweet, dict) or not _post_id(tweet.get("id")) or str(tweet.get("id")) != status_id:
         raise ValueError("FxTwitter answered with a different post")
-    text = tweet.get("text", "")
+    raw_text = tweet.get("text")
+    if raw_text is not None and not isinstance(raw_text, str):
+        raise ValueError("FxTwitter returned post text that is not a string")
+    text = fx_api.full_text(tweet)
     if not isinstance(text, str):
         raise ValueError("FxTwitter returned post text that is not a string")
     author = tweet.get("author") if isinstance(tweet.get("author"), dict) else {}
@@ -195,6 +282,8 @@ def _fetch_via_fxtwitter(url: str, timeout: float = 10) -> Dict[str, Any]:
         "title": text[:100] if text else "",
         "media_status": _media_status_from_fxtwitter(tweet),
         "post_id": status_id,
+        "stats": {k: tweet.get(k) for k in ("views", "likes", "bookmarks", "replies", "reposts", "quotes")},
+        "article_chars": len(fx_api.render_article(tweet.get("article"))) if isinstance(tweet.get("article"), dict) else 0,
         **_structure_from_fxtwitter(tweet),
     }
 
@@ -210,7 +299,8 @@ def _structure_from_fxtwitter(tweet: dict) -> Dict[str, Any]:
     # counts, whatever its value (null, empty or damaged layers are not "none").
     quote = tweet.get("quote")
     if isinstance(quote, dict):
-        quote_text = quote.get("text").strip() if isinstance(quote.get("text"), str) else ""
+        quote_text = fx_api.full_text(quote) if isinstance(quote.get("text"), str) else ""
+        quote_text = quote_text.strip()
         quote_author = _handle(quote)
         if not quote_author or not _post_id(quote.get("id")) or _reply_state(quote) == "unknown":
             quote_text = ""  # no readable author handle, or an unreadable reply relation: a damaged layer
@@ -308,6 +398,10 @@ def _with_structure(result: Dict[str, Any], structure: Dict[str, Any]) -> Dict[s
     for key in _STRUCTURE_KEYS:
         if key in structure:
             result[key] = structure[key]
+    if structure.get("stats"):
+        result["stats"] = structure["stats"]
+    if structure.get("article_chars"):
+        result["article_chars"] = structure["article_chars"]
     result.setdefault("structure_status", "unknown")
     extras = [structure[key] for key in ("quote_text", "poll_text") if structure.get(key)]
     if extras:
@@ -482,6 +576,17 @@ async def fetch_twitter(url: str) -> Dict[str, Any]:
     url = _normalize_x_url(url)
     author = _extract_author(url)
     requested_id = _extract_status_id(url)
+
+    # Tier 0: plain profile URL → fxtwitter v2 profile + latest timeline.
+    if not _is_tweet_url(url) and not _is_article_url(url) and _profile_handle(url):
+        try:
+            logger.info(f"[Twitter] Tier 0 — FxTwitter profile: {url}")
+            data = _fetch_via_fx_profile(url, timeout=15)
+            if (data.get("text") or "").strip():
+                return data
+            logger.warning("[Twitter] FxTwitter profile returned empty text")
+        except Exception as e:
+            logger.warning(f"[Twitter] FxTwitter profile failed ({e})")
 
     # Tier 1: oEmbed probe. This is fastest and does not require auth.
     if _is_tweet_url(url):
