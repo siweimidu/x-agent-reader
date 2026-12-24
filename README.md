@@ -21,7 +21,7 @@ x-agent-reader x search "openai" --count 10 --full
 # 机器可读：results[] 每条带完整正文 + 作者资料 + 互动数据
 x-agent-reader x search "白嫖大模型API" --count 20 --full --json
 
-# 只在指定账号的时间线里按关键词筛（不依赖搜索引擎，上游 503 也照常可用）
+# 只在指定账号的时间线里按关键词筛（免 key；不依赖搜索引擎，上游 503 也照常可用）
 x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 50 --full
 ```
 
@@ -29,18 +29,19 @@ x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 5
 
 参数：`--count N`（1–100，默认 20）、`--pages N`（1–50，默认 1）、`--feed latest|top|media`、`--from handle1,handle2`、`--full`、`--json`。
 
-搜索链路（自动，零配置）：
+搜索链路（**零 API key**，默认全部是公开接口）：
 
 | 层 | 走什么 | 何时生效 |
 |---|---|---|
-| 1 | fxtwitter `/2/search` | 上游恢复即自动生效 |
-| 2 | Web Search API 回退：Brave / Exa / Tavily（`BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` 任意一个；查询自动补 `site:x.com`），再对命中的 `x.com/<user>/status/<id>` 并发调 `/2/status/{id}` 补全正文 | `/2/search` 返回 503 时（当前上游固定 503）。`source = "web_search_api"` |
-| 3 | 没有 key 时走 DuckDuckGo / Bing HTML 引擎，同样提取 status ID 再补全正文 | `source = "web_search_fallback"` |
-| 4 | `--from handle1,handle2`：分页拉这些账号的 `/2/profile/{handle}/statuses`，按关键词全词匹配过滤 | 指定 `--from` 时。`source = "timeline_filter"` |
+| 1 | fxtwitter `/2/search`（免 key） | 上游恢复即自动生效；当前上游固定 503 |
+| 2 | DuckDuckGo / Bing HTML 引擎（免 key），提取 `x.com/<user>/status/<id>` 再并发调 `/2/status/{id}` 补全正文 | `/2/search` 503 时。`source = "web_search_fallback"` |
+| 3 | `--from handle1,handle2`：分页拉这些账号的 `/2/profile/{handle}/statuses`（免 key），按关键词全词匹配过滤 | 指定 `--from` 时。`source = "timeline_filter"` |
 
-`--json` 的 `source` 标明这轮实际走的哪一层；全部落空时附 `hint` 提示改用 `--from`。Web Search key 可写进项目目录 `.env`（CLI 启动时 `load_dotenv()` 自动加载）。
+`--json` 的 `source` 标明这轮实际走的哪一层。搜索引擎给 202 质询、或被重定向到不认 `site:` 的区域版时结果为空并附 `hint`，提示改用免 key 的 `--from`。
 
-> 实测（2026-12-24，Brave key）：`x-agent-reader x search "llm" --count 5 --full --json` → `source=web_search_api`，返回 karpathy 等账号的帖子完整正文与 61152 likes / 22111441 views 互动数据。
+**可选加速（不是依赖）**：环境或项目 `.env` 里已有 `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` 任意一个时，`x search` 会在 HTML 引擎之前自动走对应 Web Search API（查询补 `site:x.com`，`source = "web_search_api"`）；没有 key 就跳过，照常走免 key 链路。
+
+> 实测（2026-12-24，零 key）：`x search "openai" --from openai --count 5 --full --json` → `source=timeline_filter`，命中 25 条帖子正文 + 作者 + 互动数据。`/2/search` 经直连和多个代理均为上游 503。
 
 ---
 
@@ -81,7 +82,7 @@ x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 5
 | 4 个 Agent Skills：x-reader / link-reader / video / analyzer | ✅ | ✅ |
 | 播客音频预览 · 短/长音频转写 · Groq Whisper | ✅ | ✅ |
 | URL 安全校验 · hosted 隔离 · usage metrics | ✅ | ✅ |
-| **X 帖子关键词搜索**（`x search`，返回完整正文 / 作者 / 互动数据） | ❌ 不能搜帖 | ✅ 四层回退：`/2/search` → Brave/Exa/Tavily → HTML 引擎 → `--from` 时间线过滤 |
+| **X 帖子关键词搜索**（`x search`，返回完整正文 / 作者 / 互动数据） | ❌ 不能搜帖 | ✅ 零 key：`/2/search` → HTML 引擎 → `--from` 时间线过滤（自带 key 时可选 Web Search API 加速） |
 | **fxtwitter API v2 全 16 条路由**（先搜帖，再读单帖 / X Article 全文 / 串文 / 主页 / 文章列表 / 热搜） | ❌ | ✅ `x-agent-reader x ...` |
 | **X 整条作者 thread**（向上溯源到 root + 向下自回复链） | ❌ 只读单帖 | ✅ `x-agent-reader thread` |
 | **X 他人回复 / 引用帖 / note 全文 / X Article 全文（含代码块）** | ❌ | ✅ |
@@ -93,9 +94,10 @@ x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 5
 
 ### 超集增量（相对 x-reader 多出来的东西）
 
-1. **X 帖子搜索（v2.2.0 头号能力）** —— `x-agent-reader x search <query> [--full] [--json]`
-   - 关键词搜 X 帖子：`/2/search` 优先；503 时走 Web Search API（`BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY`，自动补 `site:x.com`）→ DuckDuckGo/Bing HTML 引擎 → 命中的 status ID 并发 `/2/status/{id}` 补全完整正文、作者与 stats。
-   - `--from handle1,handle2` 直接在这些账号的时间线里做关键词全词过滤（`timeline_filter`）。
+1. **X 帖子搜索（v2.2.0 头号能力，零 API key）** —— `x-agent-reader x search <query> [--full] [--json]`
+   - 关键词搜 X 帖子：`/2/search` 优先；503 时走免 key 的 DuckDuckGo / Bing HTML 引擎，命中的 status ID 并发 `/2/status/{id}` 补全完整正文、作者与 stats。
+   - `--from handle1,handle2` 直接在这些账号的时间线里做关键词全词过滤（`timeline_filter`，免 key，上游 503 时也可用）。
+   - 自带 `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` 时，可选在 HTML 引擎之前走对应 Web Search API 加速；不配任何 key 照常工作。
    - `--full` 打印每条帖子完整正文；`--count` / `--pages` / `--feed latest|top|media` 控制条数、页数与口径；`--json` 的 `source` 标明实际通道。
    - MCP `x_search(query)`；Python `fx_api.search()` / `fx_api.search_in_timeline()`。
    ```bash

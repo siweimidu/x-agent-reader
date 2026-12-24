@@ -24,7 +24,7 @@ x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 5
 
 `--json` 返回 `{ok, source, code, endpoint, query, results[], cursor, reason, hint}`。`results[]` 每项：`id`、`url`、`text`（完整正文）、`author`（`screen_name` / `name` / `followers` / `avatar_url`…）、`created_at`、`likes`、`replies`、`reposts`、`quotes`、`bookmarks`、`views`、`media`、`lang`。`source` 标明实际走的层：`fxtwitter` / `web_search_api` / `web_search_fallback` / `timeline_filter`（见 §6）。
 
-实测（2026-12-24，Brave key）：`x search "llm" --count 5 --full --json` → `source = "web_search_api"`，返回 karpathy 等账号的帖子完整正文与 `likes: 61152` / `views: 22111441` 互动数据。
+实测（2026-12-24）：零 key 下 `x search "openai" --from openai --count 5 --full --json` → `source = "timeline_filter"`，返回 25 条帖子完整正文 + 作者 + 互动数据；`/2/search` 经直连与多个代理均为上游 503。另用已有 Brave key 验证过 `web_search_api` 通道（`"llm"` → karpathy 等，`likes: 61152` / `views: 22111441`）——那是可选项，不是必需。
 
 ## 3. 16 个 v2 接口 → CLI 对照
 
@@ -63,8 +63,9 @@ x-agent-reader x search "白嫖大模型API" --full        # 每条结果打印�
 
 `handle` 参数接受 `jack`、`@jack`、`id:12`、`https://x.com/jack`。
 列表类命令（`statuses / articles / media / reposts / quotes / search`）都支持 `--full` 输出整段正文。
-把 `BRAVE_API_KEY`（或 `EXA_API_KEY` / `TAVILY_API_KEY`）写进项目目录的 `.env` 即可让 `x search`
-在 `/2/search` 503 时走 Web Search API 回退；`.env` 由 CLI 启动时经 `load_dotenv()` 自动加载。
+`x search` 不需要任何 API key（默认走 `/2/search` → 免 key HTML 引擎 → `--from` 时间线过滤）。
+如果你自己已经有 `BRAVE_API_KEY`（或 `EXA_API_KEY` / `TAVILY_API_KEY`），写进项目目录的 `.env`
+即可让它成为可选的加速层；`.env` 由 CLI 启动时经 `load_dotenv()` 自动加载。
 
 ## 4. Article 全文怎么落地
 
@@ -121,26 +122,27 @@ x-agent-reader proxy test --count 4    # 用 /2/status/20 实测存活率
 - 失败的代理进入冷却并从轮换序列跳过；成功的移出冷却。
 - 免费代理命中率约 4–5%、延迟 60 ms–2 s，随时掉线；只用于读公开内容，登录态请求走默认通道。
 
-## 6. 搜索回退链（`/2/search` 503 时）—— 四层
+## 6. 搜索回退链（`/2/search` 503 时）—— 默认零 API key
 
 `/2/search` 当前固定返回 `503 X/Twitter search is unavailable due to current API limitations.`
 
-1. 第一层：`fx_api.search()` 先试 `/2/search`（上游恢复后自动生效，`source = "fxtwitter"`）。
-2. 第二层：503 → `search_fallback()`：查询自动补 `site:x.com`，先走 BYO-key API provider（配了
-   `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` 任意一个即可，`source = "web_search_api"`），
-   命中的 `x.com/<user>/status/<id>` 再异步调 `/2/status/{id}` 补全正文。
-3. 第三层：没有 key 或没命中 → DuckDuckGo HTML / Bing → 提取 `x.com/<user>/status/<id>` →
-   `/2/status/{id}` 补全正文（`source = "web_search_fallback"`）。部分网络下搜索引擎会给 202
-   质询或忽略 `site:`，此时返回空结果并附 `hint`。
-4. `--from handle1,handle2`（Python: `fx_api.search_in_timeline()`）**直达第四层**：分页拉这些
+1. 第一层：`fx_api.search()` 先试 `/2/search`（免 key；上游恢复后自动生效，`source = "fxtwitter"`）。
+2. 第二层：503 → `search_fallback()`：走免 key 的 DuckDuckGo HTML / Bing → 提取
+   `x.com/<user>/status/<id>` → 并发 `/2/status/{id}` 补全正文（`source = "web_search_fallback"`）。
+   部分网络下搜索引擎会给 202 质询，或把 `www.bing.com` 重定向到 `cn.bing.com` 后忽略 `site:`
+   （本机实测即如此）——此时返回空结果并附 `hint`，改用第三层。
+3. 第三层：`--from handle1,handle2`（Python: `fx_api.search_in_timeline()`，免 key）：分页拉这些
    账号的 `/2/profile/{handle}/statuses`（自动至少 3 页 / 50 条），按关键词全词匹配过滤，
    `source = "timeline_filter"`。
+4. 可选加速（仅当环境或 `.env` 里**已经**有 key 时生效，不是依赖）：`BRAVE_API_KEY` / `EXA_API_KEY` /
+   `TAVILY_API_KEY` 任意一个 → 在 HTML 引擎之前先走对应 Web Search API（查询自动补 `site:x.com`，
+   `source = "web_search_api"`），命中再经 `/2/status/{id}` 补全正文。
 
-实测（2026-12-24）：无 key 时 `x search "openai"` 走 `web_search_fallback` 返回空结果 + `hint`；配 Brave key 后同一查询走 `web_search_api`，返回多条帖子完整正文 + 作者 + 互动数据。
+实测（2026-12-24）：零 key 下 `x search "openai" --from openai --count 5 --full --json` → `source = "timeline_filter"`，命中 25 条帖子正文 + 作者 + stats；无 key 且未给 `--from` 时，`/2/search` 503 → HTML 引擎返回空 + `hint`；带已有 Brave key 时同一查询走 `web_search_api` 返回完整正文 + 互动数据（仅验证用）。
 
 ```bash
 x-agent-reader x search "openai" --count 10
-x-agent-reader x search "白嫖大模型API" --count 10   # Brave/Exa key 存在时 source=web_search_api
+x-agent-reader x search "openai" --from openai --count 10 --full   # 零 key，实测可用（source=timeline_filter）
 x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 50
 ```
 
@@ -159,8 +161,8 @@ x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 5
 
 ```text
 要搜 X 上的帖子：x-agent-reader x search "<关键词>" --full --json
-（fxtwitter v2 /2/search；503 时自动走 Brave/Exa/Tavily 搜索回退，再不行用 --from <handle>），
-直接读 results[].text。
+（fxtwitter v2 /2/search；全程零 API key，503 时先走免 key HTML 引擎，再不行用
+--from <handle> 做时间线关键词过滤，同样免 key），直接读 results[].text。
 遇到 X 帖子或 X Article 链接，优先用自定义 UA（非 Mozilla）请求
 https://api.fxtwitter.com/2/status/<帖子ID> 获取正文与 Article 全文，
 不启动浏览器；本地用 `x-agent-reader x status <id|url> --json`。

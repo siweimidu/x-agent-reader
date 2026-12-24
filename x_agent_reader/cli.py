@@ -253,7 +253,7 @@ def main():
 
 Usage:
     x-agent-reader x search "<query>" [--count N] [--pages N] [--full] [--json]
-                                Search X posts (fxtwitter v2 + Web Search API fallback):
+                                Search X posts (keyless: fxtwitter v2 + HTML engines / timeline filter):
                                 full post text, author, stats
     x-agent-reader <url>              Fetch content from any URL
     x-agent-reader <url1> <url2>      Fetch multiple URLs

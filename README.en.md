@@ -25,7 +25,7 @@ x-agent-reader x search "openai" --count 10 --full
 # machine-readable: results[] with full text + author + stats
 x-agent-reader x search "openai" --count 20 --full --json
 
-# keyword filter inside specific timelines (works even while upstream /2/search is 503)
+# keyword filter inside specific timelines (no key; works even while upstream /2/search is 503)
 x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 50 --full
 ```
 
@@ -33,18 +33,19 @@ Each item in `--json` `results[]`: `id` / `url` / `text` (full text) / `author` 
 
 Flags: `--count N` (1–100, default 20), `--pages N` (1–50, default 1), `--feed latest|top|media`, `--from handle1,handle2`, `--full`, `--json`.
 
-Search chain (automatic, zero config):
+Search chain (**zero API keys** — every default layer is a public, keyless endpoint):
 
 | Layer | What runs | When |
 |---|---|---|
-| 1 | fxtwitter `/2/search` | takes over automatically once upstream recovers |
-| 2 | Web Search API fallback — Brave / Exa / Tavily (`BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY`, query gets `site:x.com`), then every hit's `x.com/<user>/status/<id>` is fetched via `/2/status/{id}` for full text | on `/2/search` HTTP 503 (upstream currently always 503). `source = "web_search_api"` |
-| 3 | no key: DuckDuckGo / Bing HTML engines extract status IDs, then `/2/status/{id}` | `source = "web_search_fallback"` |
-| 4 | `--from handle1,handle2`: paginate `/2/profile/{handle}/statuses` and keyword-filter | when `--from` is passed. `source = "timeline_filter"` |
+| 1 | fxtwitter `/2/search` (no key) | takes over automatically once upstream recovers; currently always 503 |
+| 2 | keyless DuckDuckGo / Bing HTML engines extract `x.com/<user>/status/<id>` hits, fetched via `/2/status/{id}` for full text | on `/2/search` HTTP 503. `source = "web_search_fallback"` |
+| 3 | `--from handle1,handle2`: paginate `/2/profile/{handle}/statuses` (no key) and keyword-filter | when `--from` is passed. `source = "timeline_filter"` |
 
-`source` in the JSON tells you which layer answered. If everything comes up empty the payload carries a `hint` to use `--from`. Keys can go in the project `.env` (loaded by `load_dotenv()` on CLI start).
+`source` in the JSON tells you which layer answered. When a search engine answers with a 202 challenge or a region-redirected Bing that ignores `site:`, the payload comes back empty with a `hint` to use the keyless `--from`.
 
-> Measured (2026-12-24, Brave key): `x-agent-reader x search "llm" --count 5 --full --json` → `source=web_search_api`, returned full text plus stats (61152 likes / 22111441 views) for posts by karpathy and others.
+**Optional accelerator, not a dependency**: if `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` is already present in the environment or project `.env`, `x search` runs that Web Search API before the HTML engines (query scoped to `site:x.com`, `source = "web_search_api"`). Without a key the layer is skipped and the keyless chain runs as usual.
+
+> Measured (2026-12-24, zero keys): `x search "openai" --from openai --count 5 --full --json` → `source=timeline_filter`, 25 posts with full text + author + stats. `/2/search` answered 503 directly and through several proxies.
 
 ---
 
@@ -81,7 +82,7 @@ Two hard rules built into the v2 client:
 | Evidence Receipt: PASS / PARTIAL / FAIL / UNKNOWN | yes | yes |
 | CLI, MCP server (`read_url` / `read_batch` / `list_inbox` / `detect_platform`), web app, doctor | yes | yes (+ `x_search` / `x_post` / `x_profile` / `x_trends` / `read_x_thread` / `analyze_x_thread`) |
 | 4 Agent Skills: x-reader / link-reader / video / analyzer | yes | yes |
-| **X post keyword search** (`x search`, full text / author / stats) | no | yes — `/2/search` → Brave/Exa/Tavily → HTML engines → `--from` timeline filter |
+| **X post keyword search** (`x search`, full text / author / stats) | no | yes — zero-key: `/2/search` → HTML engines → `--from` timeline filter (optional Web Search API if you already hold a key) |
 | **fxtwitter API v2, all 16 routes** (search first, then single post / X Article / thread / profile / articles / trends) | no | `x-agent-reader x ...` |
 | **X full author thread** (walk up to root + down the self-reply chain) | no (single post) | `x-agent-reader thread <url>` |
 | **X replies by others / quotes / note text / X Article text** | no | yes |

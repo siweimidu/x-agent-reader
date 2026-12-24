@@ -16,7 +16,7 @@ x-agent-reader x — fxtwitter API v2: search X posts first, then read them (no 
 
 Usage:
     x-agent-reader x search <query> [--count N] [--pages N] [--feed latest|top|media] [--from h1,h2] [--full]
-                                Search X posts -> full text, author, stats (Web Search API / timeline fallback on 503)
+                                Search X posts -> full text, author, stats (keyless; HTML engines / --from timeline filter on 503)
     x-agent-reader x status <id|url> [--about-account] [--captions]
     x-agent-reader x thread <id|url>
     x-agent-reader x conversation <id|url> [--pages N] [--ranking likes|recency]

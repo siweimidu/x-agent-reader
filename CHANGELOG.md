@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.2.1] - 2026-12-24
+
+**Zero-key search, stated plainly.**
+
+`x search` needs no API key. Docs, CLI help and the Agent Skill now present the keyless
+chain first — fxtwitter `/2/search` → DuckDuckGo / Bing HTML engines → `--from <handles>`
+timeline keyword filter — and describe Brave / Exa / Tavily as an optional accelerator
+that only runs when a key is already present in the environment or `.env`.
+
+### Changed
+
+- README (zh/en), `docs/USAGE.md`, `docs/FX_API_V2.md`, `docs/SUPERSET.md`: search chain
+  reordered to keyless-first; measured record updated (zero-key `--from openai` → 25 posts,
+  `source=timeline_filter`).
+- `x-agent-reader --help` / `x-agent-reader x --help`: fallback wording no longer names
+  Web Search APIs first.
+- Version 2.2.1.
+
 ## [2.2.0] - 2026-12-24
 
 **Search X posts — `x-agent-reader x search` (fxtwitter API v2 + search fallback + proxifly proxy pool).**
@@ -11,11 +29,12 @@
   stats (views / likes / bookmarks / replies / reposts / quotes). `--full` prints the
   complete post text instead of a 140-char snippet.
 - Search fallback chain while upstream `/2/search` answers 503:
-  `/2/search` → Web Search API (Brave / Exa / Tavily via `BRAVE_API_KEY` /
-  `EXA_API_KEY` / `TAVILY_API_KEY`; the query is auto-scoped to `site:x.com`) →
-  DuckDuckGo / Bing HTML engines → `--from <handles>` keyword filter over
-  `/2/profile/{handle}/statuses` (`timeline_filter`). Every hit is hydrated through
-  `/2/status/{id}`; the JSON `source` field names the layer that answered.
+  zero API key by default — `/2/search` → DuckDuckGo / Bing HTML engines → `--from <handles>`
+  keyword filter over `/2/profile/{handle}/statuses` (`timeline_filter`). Every hit is
+  hydrated through `/2/status/{id}`; the JSON `source` field names the layer that answered.
+  Optional accelerator only when a key already exists: Brave / Exa / Tavily via
+  `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` (`web_search_api`, query scoped to
+  `site:x.com`).
 - fxtwitter API v2 client (`x_agent_reader/fetchers/fx_api.py`, `x_agent_reader/fx_cli.py`):
   all 16 routes as `x-agent-reader x search|status|thread|conversation|profile|statuses|articles|media|followers|following|reposts|quotes|trends|typeahead|...`,
   with a custom User-Agent (browser UAs are blocked), X Article rendering from Draft.js

@@ -1,7 +1,7 @@
 {
   "name": "x-agent-reader",
   "description": "Search X posts by keyword (fxtwitter API v2: full text, author, stats) and read the source behind any URL -- X/Twitter, articles, YouTube, Bilibili, podcasts, WeChat, Xiaohongshu, Telegram, RSS + Evidence Receipt + X full-thread deep read.",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "author": {
     "name": "Leo",
     "url": "https://github.com/runesleo"

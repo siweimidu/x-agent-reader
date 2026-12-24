@@ -95,7 +95,7 @@ x-agent-reader clear                           # 清空 inbox
 
 ## 3. 搜 X 帖子 —— `x-agent-reader x search`（v2.2.0 头号能力）
 
-给一个关键词，搜遍 X 的帖子。免登录、免 API key、不开浏览器。
+给一个关键词，搜遍 X 的帖子。免登录、免 API key、不开浏览器——**全程零 API key**：fxtwitter 公开接口、DuckDuckGo / Bing HTML 引擎、`--from` 时间线过滤都不需要任何 key。
 
 ```bash
 x-agent-reader x search "openai" --count 10 --full                    # 每条打印完整正文（不是 140 字摘要）
@@ -116,16 +116,17 @@ x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 5
 | `likes` / `replies` / `reposts` / `quotes` / `bookmarks` / `views` | 互动数据 |
 | `media` / `lang` | 附件、语言 |
 
-搜索链路（自动，零配置；`--json` 的 `source` 标明实际走了哪层）：
+搜索链路（**零 API key**，自动；`--json` 的 `source` 标明实际走了哪层）：
 
 | 层 | 走什么 | `source` |
 |---|---|---|
-| 1 | fxtwitter `/2/search`，上游恢复即自动生效 | `fxtwitter` |
-| 2 | Web Search API 回退：Brave / Exa / Tavily（`BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` 任意一个，查询自动补 `site:x.com`），命中的 status ID 再经 `/2/status/{id}` 补全正文 | `web_search_api` |
-| 3 | 没有 key：DuckDuckGo / Bing HTML 引擎提取 status ID 再补全 | `web_search_fallback` |
-| 4 | `--from handle1,handle2`：分页拉 `/2/profile/{handle}/statuses` 后按关键词全词匹配过滤（自动至少 3 页 / 50 条） | `timeline_filter` |
+| 1 | fxtwitter `/2/search`（免 key），上游恢复即自动生效；当前上游固定 503 | `fxtwitter` |
+| 2 | 免 key 的 DuckDuckGo / Bing HTML 引擎，提取 status ID 再经 `/2/status/{id}` 补全正文 | `web_search_fallback` |
+| 3 | `--from handle1,handle2`：分页拉 `/2/profile/{handle}/statuses`（免 key）后按关键词全词匹配过滤（自动至少 3 页 / 50 条） | `timeline_filter` |
 
-上游 `/2/search` 当前固定 503，所以实际走的是第 2/3/4 层；全部落空时 JSON 带 `hint` 提示改用 `--from`。key 写进项目目录 `.env`（CLI 启动时 `load_dotenv()` 自动加载）。
+上游 `/2/search` 当前固定 503；无 key 的 HTML 引擎在部分网络会碰到 202 质询或区域重定向到不认 `site:` 的 Bing（本机实测即如此，返回空 + `hint`），此时用免 key 的 `--from`——实测 `x search "openai" --from openai --count 5 --full --json` → `source=timeline_filter`，25 条。
+
+可选加速（不是依赖）：环境或项目 `.env` 里已有 `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` 任意一个时，会在 HTML 引擎之前自动走对应 Web Search API（查询补 `site:x.com`，`source = "web_search_api"`）；没有就跳过，不配任何 key 照常工作。
 
 MCP 工具 `x_search(query)`；Python `fx_api.search(query, count=20, pages=1, feed="latest", handles=None)` / `fx_api.search_in_timeline(handles, query, pages=3, count=50)`。实测记录与上游坑见 [`FX_API_V2.md`](FX_API_V2.md)。
 
@@ -209,8 +210,8 @@ x-agent-reader proxy status|refresh|test                       # proxifly 免费
 ```
 
 两条硬规则：**自定义 UA**（默认 `XAgentReader/2.2 (...)`，浏览器 UA 会被拦）、**每 IP 1000 次/分**
-（403/429/5xx 自动轮换 proxifly 代理）。`x search` 先试 `/2/search`，503 时依次走 Web Search
-API（Brave / Exa / Tavily）→ DuckDuckGo / Bing HTML → `--from` 时间线过滤。完整接口表、环境变量、实测坑与系统提示词片段见
+（403/429/5xx 自动轮换 proxifly 代理）。`x search` 先试 `/2/search`，503 时走免 key 的
+DuckDuckGo / Bing HTML → `--from` 时间线过滤（自带 Brave / Exa / Tavily key 时可选先用 Web Search API 加速）。完整接口表、环境变量、实测坑与系统提示词片段见
 [`docs/FX_API_V2.md`](FX_API_V2.md)。
 
 ## 5. MCP server
@@ -239,7 +240,7 @@ x-agent-reader-mcp --transport sse --port 8000    # SSE，默认只绑 127.0.0.1
 
 | 工具 | 入参 | 说明 |
 |---|---|---|
-| **`x_search`** | `{"query": str}` | 超集新增：关键词搜 X 帖子（fxtwitter v2 + Web Search API / HTML / 时间线回退），返回 `results[]` 完整正文、作者、stats |
+| **`x_search`** | `{"query": str}` | 超集新增：关键词搜 X 帖子（fxtwitter v2；零 key，HTML 引擎 / `--from` 时间线过滤），返回 `results[]` 完整正文、作者、stats |
 | **`x_post`** | `{"post": str}` | 超集新增：单帖 + X Article 全文 + 引用帖 + stats |
 | **`x_profile`** | `{"handle": str}` | 超集新增：X 主页（handle / `id:ID` / URL） |
 | **`x_trends`** | `{}` | 超集新增：X Explore 热搜 |
@@ -337,6 +338,6 @@ asyncio.run(main())
 | `X_AGENT_READER_PROXY_CACHE` | 代理清单缓存路径（默认 `~/.cache/x-agent-reader/proxifly.json`） |
 | `X_AGENT_READER_PROXY_COOLDOWN` | 失败代理冷却秒数（默认 120） |
 | `X_AGENT_READER_PROXY_MAX_TRIES` | 单次请求最多尝试的代理数（默认 4） |
-| `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` | 可选：`x search` 的 503 回退走对应 Web Search API，结果自动补 `site:x.com` |
+| `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` | 可选（不是依赖）：自带 key 时 `x search` 在 HTML 引擎之前走对应 Web Search API 加速，结果自动补 `site:x.com` |
 
 完整文档：`docs/EVIDENCE_RECEIPT.md`（回执判据）、`docs/SUPERSET.md`（超集增量）、`install.md`（给 Agent 的安装指引）。
