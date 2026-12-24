@@ -1,6 +1,6 @@
 ---
 name: x-post-fetch
-description: "免浏览器、免登录、免 API key 读取 X（Twitter）帖子的助手：给一个 x.com / twitter.com 的 status 链接或纯 post id，取回正文、作者完整 thread、他人回复、引用帖、note 长文和 X Article 全文（可选下载配图）。纯 Python 标准库单文件引擎，走 syndication 公开接口。当用户贴出 X/Twitter 链接问「这条说了啥 / 完整 thread / 全文 / 回复怎么说」，或直接抓 x.com 页面拿到空页/登录墙/fetch failed 时使用。"
+description: "免浏览器、免登录、免 API key 读 X（Twitter）帖子的助手：给一个 x.com / twitter.com 的 status 链接或纯 post id，取回正文、作者完整 thread、他人回复、引用帖、note 长文和 X Article 全文（可选下载配图）。纯 Python 标准库单文件引擎，走 syndication 公开接口。要按关键词搜 X 帖子，用同一仓库的 x-agent-reader 技能：`x-agent-reader x search \"<关键词>\" --full --json`（fxtwitter API v2，Brave/Exa/Tavily 回退）。当用户贴出 X/Twitter 链接问「这条说了啥 / 完整 thread / 全文 / 回复怎么说」，或直接抓 x.com 页面拿到空页/登录墙/fetch failed 时使用。"
 ---
 
 # Read X Posts and Threads (no browser)
@@ -9,6 +9,7 @@ description: "免浏览器、免登录、免 API key 读取 X（Twitter）帖子
 
 ## 何时用
 
+- 想按关键词**搜 X 帖子**（不是读某一条链接）：走同仓库的 `x-agent-reader` 技能 —— `x-agent-reader x search "<关键词>" --count 10 --full --json`（fxtwitter API v2，`/2/search` 503 时自动走 Brave/Exa/Tavily 搜索回退）。
 - 用户贴出 `x.com` / `twitter.com` 的 status 链接，问这条帖子/thread 说了什么、是否拿全了全文。
 - 需要读一条帖子下的**回复/评论**、展平一个 **thread**、读**引用帖**、读 **note 长文 / X Article 全文**。
 - 直接抓 x.com 页面只拿到 JS 空壳、登录墙或 `fetch failed` 时，用这条路由替代。

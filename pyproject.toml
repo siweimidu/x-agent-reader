@@ -1,7 +1,7 @@
 [project]
 name = "x-agent-reader"
 version = "2.2.0"
-description = "Superset universal content reader for AI agents: x-reader's full source layer + deep X thread reading"
+description = "Search X posts by keyword and read X/Twitter threads, X Articles and 9 source types for AI agents (fxtwitter API v2 + universal content reader)"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
@@ -9,7 +9,7 @@ authors = [
     {name = "siweimidu"},
     {name = "Leo", email = "runes.leo@gmail.com"},
 ]
-keywords = ["agent-skill", "source-reader", "content-reader", "twitter", "video", "rss", "telegram", "bilibili", "xiaohongshu", "x-thread"]
+keywords = ["agent-skill", "source-reader", "content-reader", "twitter", "x-search", "twitter-search", "fxtwitter", "x-thread", "video", "rss", "telegram", "bilibili", "xiaohongshu"]
 dependencies = [
     "requests>=2.28",
     "PySocks>=1.7",  # SOCKS5/SOCKS4 proxifly entries need it; no extra system deps

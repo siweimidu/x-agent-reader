@@ -1,6 +1,6 @@
-# fxtwitter API v2 全接口 + proxifly 临时代理池
+# fxtwitter API v2 全接口：先搜帖，再读帖 + proxifly 临时代理池
 
-> 自 2.2.0 起内置。免登录、免 API key、不开浏览器。
+> 自 2.2.0 起内置。免登录、免 API key、不开浏览器。**头号能力是 `x search`：按关键词搜 X 帖子，直接拿回完整正文。**
 > 基地址 `https://api.fxtwitter.com`，官方文档 <https://docs.fxembed.com/api/introduction/>。
 
 ## 1. 两条硬规则
@@ -12,26 +12,40 @@
 2. **每 IP 每分钟约 1000 次。** 客户端按传输通道做 60 秒滑动窗口限流；遇到 403 / 429 / 451 /
    5xx / 网络错误时，自动轮换 proxifly 免费代理池重试（`auto` 模式默认最多 4 个代理）。
 
-## 2. 16 个 v2 接口 → CLI 对照
+## 2. 先搜帖：`x-agent-reader x search`（放在 16 条路由最前）
+
+```bash
+x-agent-reader x search "openai" --count 10 --full --json          # 关键词搜帖：完整正文 + 作者 + 互动数据
+x-agent-reader x search "白嫖大模型API" --count 20 --full --json    # results[].text 是完整正文
+x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 50 --full
+```
+
+参数：`--count N`（1–100，默认 20）、`--pages N`（1–50，默认 1）、`--feed latest|top|media`、`--from h1,h2`（指定账号时间线关键词过滤）、`--full`（打印完整正文）、`--json`。
+
+`--json` 返回 `{ok, source, code, endpoint, query, results[], cursor, reason, hint}`。`results[]` 每项：`id`、`url`、`text`（完整正文）、`author`（`screen_name` / `name` / `followers` / `avatar_url`…）、`created_at`、`likes`、`replies`、`reposts`、`quotes`、`bookmarks`、`views`、`media`、`lang`。`source` 标明实际走的层：`fxtwitter` / `web_search_api` / `web_search_fallback` / `timeline_filter`（见 §6）。
+
+实测（2026-12-24，Brave key）：`x search "llm" --count 5 --full --json` → `source = "web_search_api"`，返回 karpathy 等账号的帖子完整正文与 `likes: 61152` / `views: 22111441` 互动数据。
+
+## 3. 16 个 v2 接口 → CLI 对照
 
 | # | 路由 | CLI | 说明 |
 |---|---|---|---|
-| 1 | `/2/status/{id}` | `x-agent-reader x status <id\|url>` | 单帖；含 `article` 全文块、`quote`、`views / bookmarks / quotes` |
-| 2 | `/2/thread/{id}` | `x-agent-reader x thread <id\|url>` | 同 status，带整条串文 |
-| 3 | `/2/conversation/{id}` | `x-agent-reader x conversation <id\|url> --pages N --ranking likes\|recency` | 串文链 + 回复，游标分页 |
-| 4 | `/2/status/{id}/reposts` | `x-agent-reader x reposts <id\|url>` | 转发用户列表 |
-| 5 | `/2/status/{id}/quotes` | `x-agent-reader x quotes <id\|url>` | 引用帖列表（同 search 形状） |
-| 6 | `/2/profile/{handle}` | `x-agent-reader x profile <handle\|id:ID\|url>` | 用户资料；`--about` 走 `/about` |
-| 7 | `/2/profile/{handle}/about` | `x-agent-reader x profile ... --about` | 账号 About 统计 |
-| 8 | `/2/profile/{handle}/statuses` | `x-agent-reader x statuses <handle> [--pages N --count N --cursor C --since TS]` | 时间线，游标分页 |
-| 9 | `/2/profile/{handle}/articles` | `x-agent-reader x articles <handle>` | 全部 X Article |
-| 10 | `/2/profile/{handle}/media` | `x-agent-reader x media <handle>` | 媒体时间线 |
-| 11 | `/2/profile/{handle}/followers` | `x-agent-reader x followers <handle>` | 粉丝列表 |
-| 12 | `/2/profile/{handle}/following` | `x-agent-reader x following <handle>` | 关注列表 |
-| 13 | `/2/trends` | `x-agent-reader x trends [--count N]` | 热搜；上游目前只接受 `type=trending`，`count` 1–50 |
-| 14 | `/2/typeahead` | `x-agent-reader x typeahead <q>` | 自动补全；上游目前 503 |
-| 15 | `/2/search` | `x-agent-reader x search <q> [--from h1,h2]` | 上游目前 503，见 §5 回退 |
-| 16 | `/2/search/users` | Python `fx_api.search_users(q)` | 上游目前 503 |
+| 1 | `/2/search` | `x-agent-reader x search <q> [--from h1,h2] [--full]` | **搜帖**；上游目前 503，见 §6 回退 |
+| 2 | `/2/search/users` | Python `fx_api.search_users(q)` | 上游目前 503 |
+| 3 | `/2/typeahead` | `x-agent-reader x typeahead <q>` | 自动补全；上游目前 503 |
+| 4 | `/2/status/{id}` | `x-agent-reader x status <id\|url>` | 单帖；含 `article` 全文块、`quote`、`views / bookmarks / quotes` |
+| 5 | `/2/thread/{id}` | `x-agent-reader x thread <id\|url>` | 同 status，带整条串文 |
+| 6 | `/2/conversation/{id}` | `x-agent-reader x conversation <id\|url> --pages N --ranking likes\|recency` | 串文链 + 回复，游标分页 |
+| 7 | `/2/status/{id}/reposts` | `x-agent-reader x reposts <id\|url>` | 转发用户列表 |
+| 8 | `/2/status/{id}/quotes` | `x-agent-reader x quotes <id\|url>` | 引用帖列表（同 search 形状） |
+| 9 | `/2/profile/{handle}` | `x-agent-reader x profile <handle\|id:ID\|url>` | 用户资料；`--about` 走 `/about` |
+| 10 | `/2/profile/{handle}/about` | `x-agent-reader x profile ... --about` | 账号 About 统计 |
+| 11 | `/2/profile/{handle}/statuses` | `x-agent-reader x statuses <handle> [--pages N --count N --cursor C --since TS]` | 时间线，游标分页 |
+| 12 | `/2/profile/{handle}/articles` | `x-agent-reader x articles <handle>` | 全部 X Article |
+| 13 | `/2/profile/{handle}/media` | `x-agent-reader x media <handle>` | 媒体时间线 |
+| 14 | `/2/profile/{handle}/followers` | `x-agent-reader x followers <handle>` | 粉丝列表 |
+| 15 | `/2/profile/{handle}/following` | `x-agent-reader x following <handle>` | 关注列表 |
+| 16 | `/2/trends` | `x-agent-reader x trends [--count N]` | 热搜；上游目前只接受 `type=trending`，`count` 1–50 |
 
 所有子命令都支持 `--json`（机器可读）与 `--help`。
 
@@ -43,7 +57,7 @@ x-agent-reader x profile id:12                         # 纯 handle 偶发 404 �
 x-agent-reader x articles id:12 --count 20 --pages 3
 x-agent-reader x statuses id:12 --pages 2 --count 50 --cursor <bottom>
 x-agent-reader x trends --count 10
-x-agent-reader x search "openai" --from id:12,elonmusk
+x-agent-reader x search "openai" --count 10 --full --json   # 搜帖（放最前）
 x-agent-reader x search "白嫖大模型API" --full        # 每条结果打印完整正文（不是 140 字摘要）
 ```
 
@@ -52,7 +66,7 @@ x-agent-reader x search "白嫖大模型API" --full        # 每条结果打印�
 把 `BRAVE_API_KEY`（或 `EXA_API_KEY` / `TAVILY_API_KEY`）写进项目目录的 `.env` 即可让 `x search`
 在 `/2/search` 503 时走 Web Search API 回退；`.env` 由 CLI 启动时经 `load_dotenv()` 自动加载。
 
-## 3. Article 全文怎么落地
+## 4. Article 全文怎么落地
 
 `/2/status/{id}` 的 `status.article` 是 X Article 原始结构：
 
@@ -72,7 +86,7 @@ x-agent-reader x search "白嫖大模型API" --full        # 每条结果打印�
 
 实测：`x-agent-reader https://x.com/jack/status/2099649359017046048 --json` → `content` 10,659 字。
 
-## 4. proxifly 临时代理池
+## 5. proxifly 临时代理池
 
 来源：<https://github.com/proxifly/free-proxy-list>（`proxies/all/data.json`，约 15,500 条：
 socks5 7,682 / http 6,265 / socks4 894 / https 701）。
@@ -107,18 +121,22 @@ x-agent-reader proxy test --count 4    # 用 /2/status/20 实测存活率
 - 失败的代理进入冷却并从轮换序列跳过；成功的移出冷却。
 - 免费代理命中率约 4–5%、延迟 60 ms–2 s，随时掉线；只用于读公开内容，登录态请求走默认通道。
 
-## 5. 搜索 503 的三层回退
+## 6. 搜索回退链（`/2/search` 503 时）—— 四层
 
 `/2/search` 当前固定返回 `503 X/Twitter search is unavailable due to current API limitations.`
 
-1. `fx_api.search()` 先试 `/2/search`（上游恢复后自动生效）。
-2. 503 → `search_fallback()`：查询自动补 `site:x.com`，先走可选 API provider（配了
-   `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` 时，`source = "web_search_api"`），
-   没有 key 再走 DuckDuckGo HTML / Bing → 提取 `x.com/<user>/status/<id>` → 并发
-   `/2/status/{id}` 补全正文。部分网络下搜索引擎会给 202 质询或忽略 `site:`，此时返回空结果
-   并附 `hint`。
-3. 指定 `--from handle1,handle2`（Python: `fx_api.search_in_timeline()`）→ 直接分页拉这些
-   账号的 `/2/profile/{handle}/statuses`，按关键词全词匹配过滤，`source = "timeline_filter"`。
+1. 第一层：`fx_api.search()` 先试 `/2/search`（上游恢复后自动生效，`source = "fxtwitter"`）。
+2. 第二层：503 → `search_fallback()`：查询自动补 `site:x.com`，先走 BYO-key API provider（配了
+   `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` 任意一个即可，`source = "web_search_api"`），
+   命中的 `x.com/<user>/status/<id>` 再异步调 `/2/status/{id}` 补全正文。
+3. 第三层：没有 key 或没命中 → DuckDuckGo HTML / Bing → 提取 `x.com/<user>/status/<id>` →
+   `/2/status/{id}` 补全正文（`source = "web_search_fallback"`）。部分网络下搜索引擎会给 202
+   质询或忽略 `site:`，此时返回空结果并附 `hint`。
+4. `--from handle1,handle2`（Python: `fx_api.search_in_timeline()`）**直达第四层**：分页拉这些
+   账号的 `/2/profile/{handle}/statuses`（自动至少 3 页 / 50 条），按关键词全词匹配过滤，
+   `source = "timeline_filter"`。
+
+实测（2026-12-24）：无 key 时 `x search "openai"` 走 `web_search_fallback` 返回空结果 + `hint`；配 Brave key 后同一查询走 `web_search_api`，返回多条帖子完整正文 + 作者 + 互动数据。
 
 ```bash
 x-agent-reader x search "openai" --count 10
@@ -126,7 +144,7 @@ x-agent-reader x search "白嫖大模型API" --count 10   # Brave/Exa key 存在
 x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 50
 ```
 
-## 6. 实测过的上游坑（2026-12-24）
+## 7. 实测过的上游坑（2026-12-24）
 
 - `/2/profile/<handle>` 对纯 handle 有时 404 `User not found`；`/2/profile/id:<数字ID>` 稳定
   200。拿到数字 ID 后优先用 `id:` 形式。
@@ -137,20 +155,26 @@ x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 5
 - `/2/typeahead`、`/2/search`、`/2/search/users` 固定 503。
 - 用 `Mozilla/5.0 ...` 请求 `api.fxtwitter.com` 会被直接拦；`MyBot/1.0` / 默认 UA 正常 200。
 
-## 7. 写进 CLAUDE.md / 系统提示词
+## 8. 写进 CLAUDE.md / 系统提示词
 
 ```text
+要搜 X 上的帖子：x-agent-reader x search "<关键词>" --full --json
+（fxtwitter v2 /2/search；503 时自动走 Brave/Exa/Tavily 搜索回退，再不行用 --from <handle>），
+直接读 results[].text。
 遇到 X 帖子或 X Article 链接，优先用自定义 UA（非 Mozilla）请求
 https://api.fxtwitter.com/2/status/<帖子ID> 获取正文与 Article 全文，
 不启动浏览器；本地用 `x-agent-reader x status <id|url> --json`。
 被限流（403/429）时自动轮换 proxifly 代理池，无需手工切 IP。
 ```
 
-## 8. Python API
+## 9. Python API
 
 ```python
 from x_agent_reader.fetchers import fx_api
 
+hits = fx_api.search("openai", count=20)        # 搜帖：/2/search + 自动回退
+hits = fx_api.search("openai", count=20, pages=2, feed="latest")
+hits = fx_api.search("openai model", handles=["id:12", "elonmusk"], pages=3, count=50)
 data = fx_api.status("20")                     # /2/status/20
 text = fx_api.full_text(data["status"])        # 正文 + X Article 全文
 shaped = fx_api.shape_status(data["status"])   # id/url/author/stats/article/quote/media
@@ -170,11 +194,11 @@ fx_api.search_in_timeline(["id:12"], "openai model", pages=3, count=50)
 MCP 工具（`x-agent-reader-mcp`）：`x_post(post)`、`x_profile(handle)`、`x_trends()`、
 `x_search(query)`，均返回 `{"ok": true, "source": "fxtwitter-v2", ...}` 或稳定 JSON 错误。
 
-## 9. 测试
+## 10. 测试
 
 ```bash
 python -m unittest tests.test_fx_api tests.test_proxy_pool -v
 ```
 
 覆盖：浏览器 UA 自动替换、429 轮换代理并带自定义 UA、404/503 不轮换、Article 渲染与引用
-Article、stats 字段、各端点路径/参数、conversation 游标分页、search 三层回退、时间线关键词过滤。
+Article、stats 字段、各端点路径/参数、conversation 游标分页、search 四层回退、时间线关键词过滤。

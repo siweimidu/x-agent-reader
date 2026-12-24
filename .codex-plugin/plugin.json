@@ -1,7 +1,7 @@
 {
   "name": "x-agent-reader",
-  "version": "2.1.0",
-  "description": "x-reader superset: universal content reader for AI agents -- X/Twitter, articles, YouTube, Bilibili, podcasts, WeChat, Xiaohongshu, Telegram, RSS + Evidence Receipt + X full-thread deep read.",
+  "version": "2.2.0",
+  "description": "Search X posts by keyword (fxtwitter API v2: full text, author, stats) and read the source behind any URL -- X/Twitter, articles, YouTube, Bilibili, podcasts, WeChat, Xiaohongshu, Telegram, RSS + Evidence Receipt + X full-thread deep read.",
   "author": {
     "name": "Leo",
     "url": "https://github.com/runesleo"
@@ -10,6 +10,9 @@
   "repository": "https://github.com/siweimidu/x-agent-reader",
   "license": "MIT",
   "keywords": [
+    "x-search",
+    "twitter-search",
+    "fxtwitter",
     "reader",
     "source",
     "twitter",
@@ -21,14 +24,15 @@
   "mcpServers": "./mcp.json",
   "interface": {
     "displayName": "x-agent-reader",
-    "shortDescription": "Read the original source behind a link, with evidence coverage",
-    "longDescription": "x-agent-reader reads X/Twitter posts, articles, videos, podcasts, WeChat, Xiaohongshu, Telegram and RSS from the original URL, and says which layers (text, attached media, transcript) were actually read and which are missing.",
+    "shortDescription": "Search X posts by keyword and read the original source behind a link, with evidence coverage",
+    "longDescription": "x-agent-reader searches X/Twitter posts by keyword via the fxtwitter API v2 (full post text, author, timestamp and stats; Brave/Exa/Tavily or timeline fallback while /2/search is down), then reads X posts, X Articles, full threads, articles, videos, podcasts, WeChat, Xiaohongshu, Telegram and RSS from the original URL, and says which layers were actually read and which are missing.",
     "developerName": "Leo",
     "category": "Productivity",
     "capabilities": [
       "Read"
     ],
     "defaultPrompt": [
+      "Search X for what people are saying about this topic and give me the posts.",
       "Read this link and tell me what it actually says.",
       "Transcribe and summarize this video."
     ],

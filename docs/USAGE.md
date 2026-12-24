@@ -46,8 +46,12 @@ x-agent-reader thread <x-status-url|post-id> [--json] [--media] [--direct-networ
 # 帖子数据分析（超集新增）
 x-agent-reader analyze <x-status-url|post-id> [--json] [--top N] [--direct-network]
 
+# 搜 X 帖子（超集新增，v2.2.0 头号能力）—— 放在最前
+x-agent-reader x search "<query>" --count 10 --full --json          # 关键词搜帖：完整正文 + 作者 + 互动数据
+x-agent-reader x search "<query>" --from id:12,elonmusk --pages 3 --count 50 --full   # 指定账号时间线内关键词过滤
+
 # fxtwitter v2 全接口（超集新增，v2.2.0）
-x-agent-reader x status|thread|conversation|profile|statuses|articles|media|followers|following|reposts|quotes|trends|search|typeahead ...
+x-agent-reader x search|status|thread|conversation|profile|statuses|articles|media|followers|following|reposts|quotes|trends|typeahead ...
 x-agent-reader proxy status|refresh|test
 
 # 播客/音频（需显式开启）
@@ -89,7 +93,43 @@ x-agent-reader clear                           # 清空 inbox
 }
 ```
 
-## 3. X 全线程深度读 —— `x-agent-reader thread`
+## 3. 搜 X 帖子 —— `x-agent-reader x search`（v2.2.0 头号能力）
+
+给一个关键词，搜遍 X 的帖子。免登录、免 API key、不开浏览器。
+
+```bash
+x-agent-reader x search "openai" --count 10 --full                    # 每条打印完整正文（不是 140 字摘要）
+x-agent-reader x search "白嫖大模型API" --count 20 --full --json       # 机器可读：results[] 每条带完整正文 / 作者 / stats
+x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 50 --full   # 只在指定账号时间线里筛
+```
+
+参数：`--count N`（1–100，默认 20）、`--pages N`（1–50，默认 1）、`--feed latest|top|media`、`--from handle1,handle2`、`--full`、`--json`。
+
+`--json` 里 `results[]` 每项字段：
+
+| 字段 | 含义 |
+|---|---|
+| `id` / `url` | 帖子 ID 与 `https://x.com/<author>/status/<id>` |
+| `text` | 帖子完整正文（长帖 / note 全文） |
+| `author` | 作者资料：`screen_name`、`name`、`followers`、`avatar_url`、`description`… |
+| `created_at` / `created_timestamp` | 发布时间 |
+| `likes` / `replies` / `reposts` / `quotes` / `bookmarks` / `views` | 互动数据 |
+| `media` / `lang` | 附件、语言 |
+
+搜索链路（自动，零配置；`--json` 的 `source` 标明实际走了哪层）：
+
+| 层 | 走什么 | `source` |
+|---|---|---|
+| 1 | fxtwitter `/2/search`，上游恢复即自动生效 | `fxtwitter` |
+| 2 | Web Search API 回退：Brave / Exa / Tavily（`BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` 任意一个，查询自动补 `site:x.com`），命中的 status ID 再经 `/2/status/{id}` 补全正文 | `web_search_api` |
+| 3 | 没有 key：DuckDuckGo / Bing HTML 引擎提取 status ID 再补全 | `web_search_fallback` |
+| 4 | `--from handle1,handle2`：分页拉 `/2/profile/{handle}/statuses` 后按关键词全词匹配过滤（自动至少 3 页 / 50 条） | `timeline_filter` |
+
+上游 `/2/search` 当前固定 503，所以实际走的是第 2/3/4 层；全部落空时 JSON 带 `hint` 提示改用 `--from`。key 写进项目目录 `.env`（CLI 启动时 `load_dotenv()` 自动加载）。
+
+MCP 工具 `x_search(query)`；Python `fx_api.search(query, count=20, pages=1, feed="latest", handles=None)` / `fx_api.search_in_timeline(handles, query, pages=3, count=50)`。实测记录与上游坑见 [`FX_API_V2.md`](FX_API_V2.md)。
+
+## 4. X 全线程深度读 —— `x-agent-reader thread`
 
 普通的 `x-agent-reader <x-url>` 读的是**这一条帖子**（x-reader 的五级兜底：oEmbed → FxTwitter → Article/Jina → Jina Reader → Playwright）。`thread` 子命令走 **x_thread 引擎**（纯标准库 HTTPS、无浏览器 / 无登录 / 无 API key），把整条线索一次读全：
 
@@ -119,7 +159,7 @@ x-agent-reader thread https://x.com/alice/status/123456789 --media --direct-netw
 `--media`：下载照片附件到 `~/workspace/x-thread-media/<post id>/`（默认 20 个、20MB 上限）。
 `--direct-network`：直接解析 DNS 并直连（fail-closed，不走代理）。
 
-## 3.1 帖子数据分析 —— `x-agent-reader analyze`
+## 4.1 帖子数据分析 —— `x-agent-reader analyze`
 
 `thread` 拉回来的原始数据可以直接算成统计：这条帖子总赞多少、哪条评论点赞最高、哪条评论回复最多。
 
@@ -147,11 +187,13 @@ x-agent-reader analyze https://x.com/alice/status/123456789 --top 5 --direct-net
 曝光量 / 转发数未公开，不纳入指标。回复样本只是公开页可见的部分。
 无 `--json` 时打印中文报告（总览 → 评论点赞榜 → 评论回复榜 → 评论者活跃榜）。
 
-## 3.2 fxtwitter v2 全接口 + proxifly 代理池 —— `x-agent-reader x ...`
+## 4.2 fxtwitter v2 全接口 + proxifly 代理池 —— `x-agent-reader x ...`
 
 免登录、免 API key、不开浏览器。基地址 `api.fxtwitter.com`，覆盖官方路由表 16 条接口：
 
 ```bash
+x-agent-reader x search "openai" --count 10 --full --json       # ① 搜帖：完整正文 + 作者 + 互动数据
+x-agent-reader x search "openai" --from id:12,elonmusk          # 指定账号时间线关键词过滤
 x-agent-reader x status https://x.com/jack/status/20 --json    # 单帖 + article 全文 + stats
 x-agent-reader x thread 20                                     # 串文展开
 x-agent-reader x conversation 20 --pages 2 --ranking likes     # 串文 + 回复
@@ -162,17 +204,16 @@ x-agent-reader x media id:12                                   # 媒体时间线
 x-agent-reader x followers id:12 / following id:12
 x-agent-reader x reposts 20 / quotes 20
 x-agent-reader x trends --count 10                             # 热搜
-x-agent-reader x search "openai" --from id:12,elonmusk         # 搜索 503 时的时间线关键词过滤
 x-agent-reader x typeahead "open"                              # 上游目前 503
 x-agent-reader proxy status|refresh|test                       # proxifly 免费代理池
 ```
 
 两条硬规则：**自定义 UA**（默认 `XAgentReader/2.2 (...)`，浏览器 UA 会被拦）、**每 IP 1000 次/分**
-（403/429/5xx 自动轮换 proxifly 代理）。`/2/search` 上游 503 时先试 HTML 搜索回退，再走
-`--from` 时间线过滤。完整接口表、环境变量、实测坑与系统提示词片段见
+（403/429/5xx 自动轮换 proxifly 代理）。`x search` 先试 `/2/search`，503 时依次走 Web Search
+API（Brave / Exa / Tavily）→ DuckDuckGo / Bing HTML → `--from` 时间线过滤。完整接口表、环境变量、实测坑与系统提示词片段见
 [`docs/FX_API_V2.md`](FX_API_V2.md)。
 
-## 4. MCP server
+## 5. MCP server
 
 ```bash
 x-agent-reader-mcp                                # 默认 stdio
@@ -194,10 +235,14 @@ x-agent-reader-mcp --transport sse --port 8000    # SSE，默认只绑 127.0.0.1
 
 工厂已带 `.mcp.json` / `mcp.json`（Claude Code 插件用 `uv run --directory ${CLAUDE_PLUGIN_ROOT} --extra mcp x-agent-reader-mcp`）。
 
-6 个工具：
+10 个工具（前 4 个是 fxtwitter v2，按「先搜后读」排）：
 
 | 工具 | 入参 | 说明 |
 |---|---|---|
+| **`x_search`** | `{"query": str}` | 超集新增：关键词搜 X 帖子（fxtwitter v2 + Web Search API / HTML / 时间线回退），返回 `results[]` 完整正文、作者、stats |
+| **`x_post`** | `{"post": str}` | 超集新增：单帖 + X Article 全文 + 引用帖 + stats |
+| **`x_profile`** | `{"handle": str}` | 超集新增：X 主页（handle / `id:ID` / URL） |
+| **`x_trends`** | `{}` | 超集新增：X Explore 热搜 |
 | `read_url` | `{"url": str}` | 读一个 URL，返回 payload + receipt |
 | `read_batch` | `{"urls": [str]}` | 批量读 |
 | `list_inbox` | `{}` | 看收件箱 |
@@ -207,7 +252,7 @@ x-agent-reader-mcp --transport sse --port 8000    # SSE，默认只绑 127.0.0.1
 
 外部绑定默认被拒（`--host 0.0.0.0` 需显式 `--allow-external`）。
 
-## 5. Agent Skills
+## 6. Agent Skills
 
 `skills/` 下有 4 个 skill（都是 SKILL.md 形态）：
 
@@ -226,9 +271,9 @@ npx skills add siweimidu/x-agent-reader --skill x-agent-reader -g -y
 pwsh .\install.ps1
 ```
 
-之后对宿主说「读一下这个链接 / 这条推文说了啥」即可。
+之后对宿主说「搜一下推特上关于 X 的帖子」或「读一下这个链接 / 这条推文说了啥」即可。
 
-## 6. Web 证据回执页
+## 7. Web 证据回执页
 
 ```bash
 x-agent-reader-web --host 127.0.0.1 --port 8787
@@ -236,13 +281,16 @@ x-agent-reader-web --host 127.0.0.1 --port 8787
 
 浏览器打开 → 生成 Evidence Receipt。
 
-## 7. Python 库
+## 8. Python 库
 
 ```python
 import asyncio
 from x_agent_reader.reader import UniversalReader
+from x_agent_reader.fetchers import fx_api
 
 async def main():
+    hits = fx_api.search("openai", count=10)                          # 超集：搜 X 帖子
+    print(hits["source"], hits["results"][0]["text"][:200])
     r = UniversalReader()
     c = await r.read("https://x.com/alice/status/123456789")     # 普通读取
     t = await r.read_thread("https://x.com/alice/status/123456789")  # 超集：X 全线程
@@ -253,7 +301,7 @@ async def main():
 asyncio.run(main())
 ```
 
-## 8. Evidence Receipt 怎么看
+## 9. Evidence Receipt 怎么看
 
 `receipt.status` 四态：
 
@@ -272,7 +320,7 @@ asyncio.run(main())
 - `thread_status == "read"` → `components.thread == PASS`
 - 老 `thread_marker == true`（未读全线程）→ `components.thread == PARTIAL`、`thread_continuation_unread`
 
-## 9. 环境变量（`.env` 或 shell）
+## 10. 环境变量（`.env` 或 shell）
 
 | 变量 | 用途 |
 |---|---|

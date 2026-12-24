@@ -249,9 +249,12 @@ def main():
 
     if len(sys.argv) < 2 or sys.argv[1:] in (["-h"], ["--help"], ["help"]):
         print("""
-📖 x-agent-reader — Universal content reader
+📖 x-agent-reader — Search X posts + read posts/threads and any URL
 
 Usage:
+    x-agent-reader x search "<query>" [--count N] [--pages N] [--full] [--json]
+                                Search X posts (fxtwitter v2 + Web Search API fallback):
+                                full post text, author, stats
     x-agent-reader <url>              Fetch content from any URL
     x-agent-reader <url1> <url2>      Fetch multiple URLs
     x-agent-reader <url> --json       Print complete UnifiedContent and evidence receipt as JSON
@@ -274,7 +277,7 @@ Usage:
                                 fxtwitter v2 thread expansion
     x-agent-reader x profile <handle|id:ID> [--json]
                                 fxtwitter v2 profile (statuses/articles/media/followers/...)
-    x-agent-reader x trends|search|conversation|...
+    x-agent-reader x trends|conversation|statuses|...
                                 All 16 fxtwitter v2 endpoints — run 'x-agent-reader x --help'
     x-agent-reader proxy status|refresh|test [--json]
                                 proxifly free-proxy pool used when the local IP is throttled

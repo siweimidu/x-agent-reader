@@ -12,9 +12,11 @@ from typing import Any, Dict, List, Optional, Tuple
 from x_agent_reader.fetchers import fx_api, proxy_pool
 
 X_HELP = """
-x-agent-reader x — fxtwitter API v2 (no login, no key, no browser)
+x-agent-reader x — fxtwitter API v2: search X posts first, then read them (no login, no key, no browser)
 
 Usage:
+    x-agent-reader x search <query> [--count N] [--pages N] [--feed latest|top|media] [--from h1,h2] [--full]
+                                Search X posts -> full text, author, stats (Web Search API / timeline fallback on 503)
     x-agent-reader x status <id|url> [--about-account] [--captions]
     x-agent-reader x thread <id|url>
     x-agent-reader x conversation <id|url> [--pages N] [--ranking likes|recency]
@@ -27,7 +29,6 @@ Usage:
     x-agent-reader x reposts <id|url> [--pages N] [--count N]
     x-agent-reader x quotes <id|url> [--pages N] [--count N]
     x-agent-reader x trends [--count N]
-    x-agent-reader x search <query> [--count N] [--pages N] [--feed latest|top|media] [--from h1,h2] [--full]
     x-agent-reader x typeahead <query>
 
 Add --json to any command for the raw machine-readable payload.

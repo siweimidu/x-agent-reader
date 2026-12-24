@@ -1,5 +1,37 @@
 # Changelog
 
+## [2.2.0] - 2026-12-24
+
+**Search X posts — `x-agent-reader x search` (fxtwitter API v2 + search fallback + proxifly proxy pool).**
+
+### Added
+
+- `x-agent-reader x search <query> [--count N] [--pages N] [--feed latest|top|media] [--from handle1,handle2] [--full] [--json]`
+  — keyword-search X posts; each hit comes back with full text, author, timestamp and
+  stats (views / likes / bookmarks / replies / reposts / quotes). `--full` prints the
+  complete post text instead of a 140-char snippet.
+- Search fallback chain while upstream `/2/search` answers 503:
+  `/2/search` → Web Search API (Brave / Exa / Tavily via `BRAVE_API_KEY` /
+  `EXA_API_KEY` / `TAVILY_API_KEY`; the query is auto-scoped to `site:x.com`) →
+  DuckDuckGo / Bing HTML engines → `--from <handles>` keyword filter over
+  `/2/profile/{handle}/statuses` (`timeline_filter`). Every hit is hydrated through
+  `/2/status/{id}`; the JSON `source` field names the layer that answered.
+- fxtwitter API v2 client (`x_agent_reader/fetchers/fx_api.py`, `x_agent_reader/fx_cli.py`):
+  all 16 routes as `x-agent-reader x search|status|thread|conversation|profile|statuses|articles|media|followers|following|reposts|quotes|trends|typeahead|...`,
+  with a custom User-Agent (browser UAs are blocked), X Article rendering from Draft.js
+  blocks and quoted Articles, and `extra.stats`.
+- proxifly free proxy pool (`x_agent_reader/fetchers/proxy_pool.py`): automatic rotation on
+  403 / 429 / 451 / 5xx; `x-agent-reader proxy status|refresh|test`.
+- MCP tools `x_search(query)`, `x_post(post)`, `x_profile(handle)`, `x_trends()`;
+  Python `fx_api.search()`, `fx_api.search_in_timeline()`.
+- `docs/FX_API_V2.md`; tests `tests/test_fx_api.py`, `tests/test_proxy_pool.py`.
+
+### Changed
+
+- Main README, English README, plugin descriptions and the main Agent Skill now lead with
+  X post search — search first, read second.
+- Version 2.2.0.
+
 ## [2.1.0] - 2026-12-16
 
 **Post analytics — engagement stats and reply leaderboards for X posts.**

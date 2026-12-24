@@ -81,7 +81,7 @@ x-agent-reader thread <x-status-url | post-id> [--json] [--media] [--direct-netw
 - CLI `--help` 有 thread 命令
 - `UniversalReader.read_thread` 存在
 
-## 增量 4：fxtwitter API v2 全接口 + proxifly 临时代理池（v2.2.0）
+## 增量 5：X 帖子搜索 + fxtwitter API v2 全接口 + proxifly 代理池（v2.2.0）
 
 | 文件 | 作用 |
 |---|---|
@@ -90,8 +90,17 @@ x-agent-reader thread <x-status-url | post-id> [--json] [--media] [--direct-netw
 | `x_agent_reader/fx_cli.py` | `x-agent-reader x ...` 与 `x-agent-reader proxy ...` 子命令 |
 | `docs/FX_API_V2.md` | 接口表、环境变量、实测坑、系统提示词片段 |
 
+头号增量 —— **搜帖** `x-agent-reader x search <query> [--count N] [--pages N] [--feed latest|top|media] [--from h1,h2] [--full] [--json]`：
+
+- 返回每条帖子的完整正文、作者、发布时间与 stats（views / likes / bookmarks / replies / reposts / quotes）；`--full` 打印完整正文
+- 回退链：`/2/search` → Web Search API（`BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY`，自动补 `site:x.com`）→ DuckDuckGo / Bing HTML → `--from <handle>` 时间线关键词过滤；命中经 `/2/status/{id}` 补全
+- `--json` 的 `source`：`fxtwitter` / `web_search_api` / `web_search_fallback` / `timeline_filter`
+- MCP `x_search(query)`；Python `fx_api.search()` / `fx_api.search_in_timeline()`
+
+其余 v2 能力：
+
 - 自定义 UA（浏览器 UA 会被 fxtwitter 拦）；每传输通道 1000 次/分本地预算
 - 403/429/451/5xx/超时自动轮换 proxifly 免费代理（`X_AGENT_READER_PROXY_MODE=auto|always|off`）
 - 单帖 extra.stats 带 views/likes/bookmarks/replies/reposts/quotes；X Article 按 Draft.js 块还原全文，引用帖 Article 一并展开
-- `/2/search` 503 时三层回退：`/2/search` → HTML 引擎 → `--from <handle>` 时间线关键词过滤
-- 新增 MCP 工具：`x_post` / `x_profile` / `x_trends` / `x_search`
+- 新增 MCP 工具：`x_search` / `x_post` / `x_profile` / `x_trends`
+- 测试：`tests/test_fx_api.py`、`tests/test_proxy_pool.py`

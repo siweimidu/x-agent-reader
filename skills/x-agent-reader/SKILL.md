@@ -1,11 +1,13 @@
 ---
 name: x-agent-reader
-description: Read source URLs from X/Twitter, articles, YouTube, Bilibili, podcasts, WeChat, Xiaohongshu, Telegram, RSS, and the open web. Use when the user provides a link and wants the original content, evidence, transcript, summary, or source-grounded analysis.
+description: Search X/Twitter posts by keyword — full post text, author and engagement stats via fxtwitter API v2 — and read source URLs from X/Twitter, X Articles, articles, YouTube, Bilibili, podcasts, WeChat, Xiaohongshu, Telegram, RSS, and the open web. Use when the user asks to search X/Twitter for posts about a topic (搜推特 / 搜 X 帖子), or provides a link and wants the original content, evidence, transcript, summary, or source-grounded analysis.
 ---
 
 # x-agent-reader
 
 Read the source before analyzing it. The source URL is the object of truth; search-result snippets, reposts, generated previews, or third-party summaries are not substitutes for the original.
+
+It also **searches X posts** (`"$XR_BIN" x search "<query>" --full --json`) — a keyword in, full post text + author + stats out. Search first when the user asks what people on X are saying about a topic; read when they hand you a link.
 
 ## Security boundary
 
@@ -88,9 +90,16 @@ Parse the complete JSON payload. Base the answer on `content`, `title`, `url`, `
 
 For X/Twitter, record `extra.fetch_method` when present. If the returned body is empty, obviously truncated, only a short redirect, or otherwise insufficient to support the requested claim, do not treat the read as successful.
 
-### X/Twitter fast path — fxtwitter API v2 (no browser, no login, no key)
+### X/Twitter fast path — search first, then read (fxtwitter API v2, no browser, no login, no key)
 
-When the source is an X post or X Article link, prefer the built-in v2 endpoints over any browser path:
+**To search X posts** (user asks「搜推特上关于 X 的帖子」/ "search X for ..."), start here — one keyword in, full post text out:
+
+```bash
+"$XR_BIN" x search "<query>" --count 10 --full --json   # keyword search -> results[] with full text, author, stats
+"$XR_BIN" x search "<query>" --from <handle[,handle]>   # timeline keyword filter (works while /2/search is 503)
+```
+
+**To read a post or X Article link**, prefer the built-in v2 endpoints over any browser path:
 
 ```bash
 "$XR_BIN" x status  "<id|url>" --json     # single post + full X Article text + views/bookmarks
@@ -98,15 +107,13 @@ When the source is an X post or X Article link, prefer the built-in v2 endpoints
 "$XR_BIN" x profile "<handle|id:ID|url>"  # profile
 "$XR_BIN" x statuses|articles|media "<handle|id:ID>" [--pages N] [--count N]
 "$XR_BIN" x trends --count 20
-"$XR_BIN" x search "<query>" --full --json              # keyword search -> full post text
-"$XR_BIN" x search "<query>" --from <handle[,handle]>   # timeline keyword filter (works while /2/search is 503)
 ```
 
 - **Never send a browser User-Agent (`Mozilla/5.0 ...`) to `api.fxtwitter.com` — it is blocked.** The client sends `XAgentReader/2.2 (...)`; override with `X_AGENT_READER_FX_UA=MyBot/1.0` if needed.
 - The per-IP quota is ~1000 requests/minute. On HTTP 403/429/5xx the client automatically rotates through the proxifly free pool (`X_AGENT_READER_PROXY_MODE=auto`, default). `x-agent-reader proxy status|refresh|test` inspects the pool.
-- `/2/profile/<handle>` can 404 intermittently; retry as `id:<numeric_id>`. `/2/search` and `/2/typeahead` currently answer 503 — `x search` falls back to optional Web Search APIs (env `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY`, `.env` is loaded), then HTML engines, then `--from <handles>` timeline filter.
+- `/2/profile/<handle>` can 404 intermittently; retry as `id:<numeric_id>`. `/2/search` and `/2/typeahead` currently answer 503 — `x search` falls back to optional Web Search APIs (env `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY`, `.env` is loaded; results auto-scoped to `site:x.com` and hydrated through `/2/status/{id}`), then HTML engines, then `--from <handles>` timeline filter. The JSON `source` field (`fxtwitter` / `web_search_api` / `web_search_fallback` / `timeline_filter`) names the layer that answered.
 - Article body is rendered from `status.article.content.blocks`; quoted Articles are expanded too. Stats live in `extra.stats`: `views / likes / bookmarks / replies / reposts / quotes`.
-- **When the user asks you to search X/Twitter for a topic (「搜推特上关于 X 的帖子」), the deliverable is the post contents directly — the posts' actual text / resource lists / links / stats — not a report about the search tool.** Use `x search "<query>" --full --json` (or `x status <url> --json` after candidate discovery) and hand the user the fetched content directly.
+- **When the user asks you to search X/Twitter for a topic, the deliverable is the post contents directly — the posts' actual text / resource lists / links / stats — not a report about the search tool.** Use `x search "<query>" --full --json` (or `x status <url> --json` after candidate discovery) and hand the user the fetched content directly.
 
 ## Media path
 
