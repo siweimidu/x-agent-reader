@@ -26,7 +26,7 @@ Prefer an existing `x-agent-reader` executable. If it is unavailable, install th
 The default bootstrap is pinned to the immutable, verified v2.2.0 runtime source commit. The release tag includes the pinned installer. Change the pin only together with the release request, never to an unverified moving branch.
 
 ```bash
-XR_CLI_COMMIT="0fc0f2a3298e1706b043b0c00447c099060a9894"
+XR_CLI_COMMIT="4082edcb3595c2fb3617618a6e592a8d44bb1e3c"
 XR_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 while [ "${XR_CACHE_HOME%/}" != "$XR_CACHE_HOME" ]; do XR_CACHE_HOME="${XR_CACHE_HOME%/}"; done
 case "$XR_CACHE_HOME" in

@@ -5,7 +5,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "x-agent-reader[mcp] @ git+https://github.com/siweimidu/x-agent-reader@0fc0f2a3298e1706b043b0c00447c099060a9894",
+        "x-agent-reader[mcp] @ git+https://github.com/siweimidu/x-agent-reader@4082edcb3595c2fb3617618a6e592a8d44bb1e3c",
         "x-agent-reader-mcp"
       ]
     }
