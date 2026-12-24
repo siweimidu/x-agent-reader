@@ -22,9 +22,9 @@ x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 5
 
 参数：`--count N`（1–100，默认 20）、`--pages N`（1–50，默认 1）、`--feed latest|top|media`、`--from h1,h2`（指定账号时间线关键词过滤）、`--full`（打印完整正文）、`--json`。
 
-`--json` 返回 `{ok, source, code, endpoint, query, results[], cursor, reason, hint}`。`results[]` 每项：`id`、`url`、`text`（完整正文）、`author`（`screen_name` / `name` / `followers` / `avatar_url`…）、`created_at`、`likes`、`replies`、`reposts`、`quotes`、`bookmarks`、`views`、`media`、`lang`。`source` 标明实际走的层：`fxtwitter` / `web_search_api` / `web_search_fallback` / `timeline_filter`（见 §6）。
+`--json` 返回 `{ok, source, code, endpoint, query, results[], cursor, reason, hint}`。`results[]` 每项：`id`、`url`、`text`（完整正文）、`author`（`screen_name` / `name` / `followers` / `avatar_url`…）、`created_at`、`likes`、`replies`、`reposts`、`quotes`、`bookmarks`、`views`、`media`、`lang`。`source` 标明实际走的层：`fxtwitter` / `web_search_fallback` / `timeline_filter`（见 §6）。
 
-实测（2026-12-24）：零 key 下 `x search "openai" --from openai --count 5 --full --json` → `source = "timeline_filter"`，返回 25 条帖子完整正文 + 作者 + 互动数据；`/2/search` 经直连与多个代理均为上游 503。另用已有 Brave key 验证过 `web_search_api` 通道（`"llm"` → karpathy 等，`likes: 61152` / `views: 22111441`）——那是可选项，不是必需。
+实测（2026-12-24）：`x search "openai" --from openai --count 5 --full --json` → `source = "timeline_filter"`，返回 25 条帖子完整正文 + 作者 + 互动数据；`/2/search` 经直连与多个代理均为上游 503。
 
 ## 3. 16 个 v2 接口 → CLI 对照
 
@@ -63,9 +63,8 @@ x-agent-reader x search "白嫖大模型API" --full        # 每条结果打印�
 
 `handle` 参数接受 `jack`、`@jack`、`id:12`、`https://x.com/jack`。
 列表类命令（`statuses / articles / media / reposts / quotes / search`）都支持 `--full` 输出整段正文。
-`x search` 不需要任何 API key（默认走 `/2/search` → 免 key HTML 引擎 → `--from` 时间线过滤）。
-如果你自己已经有 `BRAVE_API_KEY`（或 `EXA_API_KEY` / `TAVILY_API_KEY`），写进项目目录的 `.env`
-即可让它成为可选的加速层；`.env` 由 CLI 启动时经 `load_dotenv()` 自动加载。
+`x search` 不需要任何 API key（`/2/search` → DuckDuckGo / Bing HTML 引擎 → `--from` 时间线过滤）。
+代码不读取任何搜索 API key 环境变量。
 
 ## 4. Article 全文怎么落地
 
@@ -104,9 +103,6 @@ socks5 7,682 / http 6,265 / socks4 894 / https 701）。
 | `X_AGENT_READER_FX_UA` | 见 §1 | fxtwitter 自定义 UA |
 | `X_AGENT_READER_FX_RATE_LIMIT` | `1000` | 每传输通道 60 秒本地预算 |
 | `X_AGENT_READER_FX_TIMEOUT` | `15` | 单次请求超时秒数 |
-| `BRAVE_API_KEY` / `BRAVE_SEARCH_API_KEY` | 无 | 可选：search 回退走 Brave Web Search API |
-| `EXA_API_KEY` | 无 | 可选：search 回退走 Exa `/search` |
-| `TAVILY_API_KEY` | 无 | 可选：search 回退走 Tavily `/search` |
 
 ```bash
 x-agent-reader proxy status            # 条目数 / 可用数 / 冷却数 / 协议分布 / 是否过期
@@ -127,18 +123,16 @@ x-agent-reader proxy test --count 4    # 用 /2/status/20 实测存活率
 `/2/search` 当前固定返回 `503 X/Twitter search is unavailable due to current API limitations.`
 
 1. 第一层：`fx_api.search()` 先试 `/2/search`（免 key；上游恢复后自动生效，`source = "fxtwitter"`）。
-2. 第二层：503 → `search_fallback()`：走免 key 的 DuckDuckGo HTML / Bing → 提取
-   `x.com/<user>/status/<id>` → 并发 `/2/status/{id}` 补全正文（`source = "web_search_fallback"`）。
+2. 第二层：503 → `search_fallback()`：走免 key 的 DuckDuckGo HTML / DuckDuckGo Lite / Bing / Bing RSS，
+   用浏览器 UA 请求、解析 `x.com/<user>/status/<id>`（含 Bing `ck/a` base64 跳转与 `›` 面包屑）
+   → 并发 `/2/status/{id}` 补全正文（`source = "web_search_fallback"`）。
    部分网络下搜索引擎会给 202 质询，或把 `www.bing.com` 重定向到 `cn.bing.com` 后忽略 `site:`
    （本机实测即如此）——此时返回空结果并附 `hint`，改用第三层。
 3. 第三层：`--from handle1,handle2`（Python: `fx_api.search_in_timeline()`，免 key）：分页拉这些
    账号的 `/2/profile/{handle}/statuses`（自动至少 3 页 / 50 条），按关键词全词匹配过滤，
    `source = "timeline_filter"`。
-4. 可选加速（仅当环境或 `.env` 里**已经**有 key 时生效，不是依赖）：`BRAVE_API_KEY` / `EXA_API_KEY` /
-   `TAVILY_API_KEY` 任意一个 → 在 HTML 引擎之前先走对应 Web Search API（查询自动补 `site:x.com`，
-   `source = "web_search_api"`），命中再经 `/2/status/{id}` 补全正文。
 
-实测（2026-12-24）：零 key 下 `x search "openai" --from openai --count 5 --full --json` → `source = "timeline_filter"`，命中 25 条帖子正文 + 作者 + stats；无 key 且未给 `--from` 时，`/2/search` 503 → HTML 引擎返回空 + `hint`；带已有 Brave key 时同一查询走 `web_search_api` 返回完整正文 + 互动数据（仅验证用）。
+实测（2026-12-24）：`x search "openai" --from openai --count 5 --full --json` → `source = "timeline_filter"`，命中 25 条帖子正文 + 作者 + stats；`/2/search` 503 且未给 `--from` 时，HTML 引擎在本机被反爬拦截、返回空 + `hint`。
 
 ```bash
 x-agent-reader x search "openai" --count 10

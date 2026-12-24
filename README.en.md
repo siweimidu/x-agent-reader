@@ -43,7 +43,7 @@ Search chain (**zero API keys** — every default layer is a public, keyless end
 
 `source` in the JSON tells you which layer answered. When a search engine answers with a 202 challenge or a region-redirected Bing that ignores `site:`, the payload comes back empty with a `hint` to use the keyless `--from`.
 
-**Optional accelerator, not a dependency**: if `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` is already present in the environment or project `.env`, `x search` runs that Web Search API before the HTML engines (query scoped to `site:x.com`, `source = "web_search_api"`). Without a key the layer is skipped and the keyless chain runs as usual.
+**No API keys, period.** All three layers are public endpoints; search keys elsewhere in the environment are never read.
 
 > Measured (2026-12-24, zero keys): `x search "openai" --from openai --count 5 --full --json` → `source=timeline_filter`, 25 posts with full text + author + stats. `/2/search` answered 503 directly and through several proxies.
 
@@ -82,7 +82,7 @@ Two hard rules built into the v2 client:
 | Evidence Receipt: PASS / PARTIAL / FAIL / UNKNOWN | yes | yes |
 | CLI, MCP server (`read_url` / `read_batch` / `list_inbox` / `detect_platform`), web app, doctor | yes | yes (+ `x_search` / `x_post` / `x_profile` / `x_trends` / `read_x_thread` / `analyze_x_thread`) |
 | 4 Agent Skills: x-reader / link-reader / video / analyzer | yes | yes |
-| **X post keyword search** (`x search`, full text / author / stats) | no | yes — zero-key: `/2/search` → HTML engines → `--from` timeline filter (optional Web Search API if you already hold a key) |
+| **X post keyword search** (`x search`, full text / author / stats) | no | yes — zero-key: `/2/search` → DuckDuckGo / Bing HTML engines → `--from` timeline filter |
 | **fxtwitter API v2, all 16 routes** (search first, then single post / X Article / thread / profile / articles / trends) | no | `x-agent-reader x ...` |
 | **X full author thread** (walk up to root + down the self-reply chain) | no (single post) | `x-agent-reader thread <url>` |
 | **X replies by others / quotes / note text / X Article text** | no | yes |

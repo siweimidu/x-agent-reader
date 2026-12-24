@@ -31,6 +31,7 @@ DuckDuckGo / Bing ``site:x.com`` HTML lookups and then reads each hit through
 
 from __future__ import annotations
 
+import base64
 import html
 import os
 import re
@@ -686,7 +687,7 @@ def search(
 
     Fallback order:
       1. ``handles`` given -> keyword filter over each handle's v2 timeline.
-      2. DuckDuckGo / Bing HTML ``site:x.com`` lookup -> /2/status/{id}.
+      2. Keyless DuckDuckGo / Bing HTML ``site:x.com`` lookup -> /2/status/{id}.
     """
     q = str(query or "").strip()
     if not q:
@@ -764,8 +765,19 @@ def search_users(
 
 
 # ---------------------------------------------------------------------------
-# search fallback: DuckDuckGo / Bing HTML  ->  /2/status/{id}
+# keyless search fallback: DuckDuckGo / Bing HTML  ->  /2/status/{id}
 # ---------------------------------------------------------------------------
+
+# Search engines block the fxtwitter-style custom UA; they expect a browser UA.
+_SEARCH_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+_BING_CK_RE = re.compile(r"https?://(?:www\.)?bing\.com/ck/a\?[^\"'<>\s]+")
+_BING_BREADCRUMB_RE = re.compile(
+    r"(?:x|twitter)\.com\s*[\u203a\u00bb>]\s*([A-Za-z0-9_]{1,15})\s*[\u203a\u00bb>]\s*status(?:es)?\s*[\u203a\u00bb>]\s*(\d{1,20})"
+)
+
 
 def _search_engines(query: str) -> List[tuple]:
     site_query = query if "site:" in query.lower() else f"site:x.com {query}"
@@ -773,18 +785,47 @@ def _search_engines(query: str) -> List[tuple]:
         (
             "duckduckgo",
             "https://html.duckduckgo.com/html/",
-            {"q": site_query},
+            {"q": site_query, "kl": "us-en"},
+        ),
+        (
+            "duckduckgo-lite",
+            "https://lite.duckduckgo.com/lite/",
+            {"q": site_query, "kl": "us-en"},
         ),
         (
             "bing",
             "https://www.bing.com/search",
-            {"q": site_query, "count": "30"},
+            {"q": site_query, "count": "30", "setlang": "en-US", "cc": "US"},
+        ),
+        (
+            "bing-rss",
+            "https://www.bing.com/search",
+            {"q": site_query, "format": "rss", "count": "30", "setlang": "en-US", "cc": "US"},
         ),
     ]
 
 
+def _decode_bing_redirects(text: str) -> str:
+    """Bing sometimes wraps result links as /ck/a?...&u=a1<base64url target>."""
+    if "bing.com/ck/a" not in text:
+        return text
+    extra: List[str] = []
+    for match in _BING_CK_RE.finditer(text):
+        link = html.unescape(match.group(0))
+        for value in re.findall(r"[?&]u=a1([A-Za-z0-9_\-=]+)", link):
+            try:
+                padded = value + "=" * (-len(value) % 4)
+                decoded = base64.urlsafe_b64decode(padded).decode("utf-8", "ignore")
+            except Exception:
+                continue
+            if decoded:
+                extra.append(decoded)
+    return text + " " + " ".join(extra) if extra else text
+
+
 def _extract_status_ids(text: str) -> List[str]:
     unescaped = html.unescape(unquote(text))
+    unescaped = _decode_bing_redirects(unescaped)
     seen = set()
     ids: List[str] = []
     for match in _STATUS_URL_RE.finditer(unescaped):
@@ -792,89 +833,21 @@ def _extract_status_ids(text: str) -> List[str]:
         if sid not in seen:
             seen.add(sid)
             ids.append(sid)
-    return ids
-
-
-def _api_search_ids(query: str, count: int = 20, timeout: float = 15.0) -> List[str]:
-    """Optional BYO-key web search providers (Brave / Exa / Tavily) -> status ids.
-
-    Reads ``BRAVE_API_KEY`` (or ``BRAVE_SEARCH_API_KEY``), ``EXA_API_KEY`` and
-    ``TAVILY_API_KEY`` from the environment; unset providers are skipped.
-    """
-    ids: List[str] = []
-
-    def _collect(urls: Iterable[Any]) -> None:
-        for url in urls:
-            if not isinstance(url, str) or not url:
-                continue
-            for sid in _extract_status_ids(url):
-                if sid not in ids:
-                    ids.append(sid)
-
-    brave_key = (os.environ.get("BRAVE_API_KEY") or os.environ.get("BRAVE_SEARCH_API_KEY") or "").strip()
-    if brave_key:
-        try:
-            resp = requests.get(
-                "https://api.search.brave.com/res/v1/web/search",
-                params={"q": query, "count": max(1, min(20, int(count)))},
-                headers={
-                    "X-Subscription-Token": brave_key,
-                    "Accept": "application/json",
-                    "User-Agent": user_agent(),
-                },
-                timeout=timeout,
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                web = data.get("web") if isinstance(data, dict) else {}
-                results = web.get("results") if isinstance(web, dict) else []
-                _collect(it.get("url", "") for it in (results or []) if isinstance(it, dict))
-        except (requests.RequestException, ValueError):
-            pass
-
-    exa_key = (os.environ.get("EXA_API_KEY") or "").strip()
-    if exa_key and not ids:
-        try:
-            resp = requests.post(
-                "https://api.exa.ai/search",
-                headers={"x-api-key": exa_key, "Content-Type": "application/json"},
-                json={"query": query, "numResults": max(1, min(50, int(count))), "type": "auto"},
-                timeout=timeout,
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                results = data.get("results") if isinstance(data, dict) else []
-                _collect(it.get("url", "") for it in (results or []) if isinstance(it, dict))
-        except (requests.RequestException, ValueError):
-            pass
-
-    tavily_key = (os.environ.get("TAVILY_API_KEY") or "").strip()
-    if tavily_key and not ids:
-        try:
-            resp = requests.post(
-                "https://api.tavily.com/search",
-                headers={
-                    "Authorization": f"Bearer {tavily_key}",
-                    "Content-Type": "application/json",
-                },
-                json={"query": query, "max_results": max(1, min(20, int(count)))},
-                timeout=timeout,
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                results = data.get("results") if isinstance(data, dict) else []
-                _collect(it.get("url", "") for it in (results or []) if isinstance(it, dict))
-        except (requests.RequestException, ValueError):
-            pass
-
+    # Bing renders result URLs as breadcrumbs ("https://x.com \u203a user \u203a status \u203a 12345").
+    for match in _BING_BREADCRUMB_RE.finditer(unescaped):
+        sid = match.group(2)
+        if sid not in seen:
+            seen.add(sid)
+            ids.append(sid)
     return ids
 
 
 def _html_search(query: str, timeout: float = 15.0) -> List[str]:
+    """Keyless web-search fallback: DuckDuckGo / Bing HTML pages -> status ids."""
     headers = {
-        "User-Agent": user_agent(),
-        "Accept": "text/html,application/xhtml+xml",
-        "Accept-Language": "en-US,en;q=0.8",
+        "User-Agent": _SEARCH_UA,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
     }
     for name, url, params in _search_engines(query):
         try:
@@ -890,13 +863,14 @@ def _html_search(query: str, timeout: float = 15.0) -> List[str]:
 
 
 def search_fallback(query: str, *, count: int = 20, reason: str = "") -> Dict[str, Any]:
-    """Keyword search without /2/search: BYO-key APIs -> HTML engines -> /2/status/{id}."""
+    """Keyless keyword search without /2/search: HTML engines -> /2/status/{id}.
+
+    No API key is read or required. When every engine is blocked (202 challenge,
+    region redirect, ...) the payload carries a ``hint`` to use ``--from``.
+    """
     site_query = query if "site:" in query.lower() else f"{query} site:x.com"
-    source = "web_search_api"
-    ids = _api_search_ids(site_query, count=count)[: max(1, int(count))]
-    if not ids:
-        source = "web_search_fallback"
-        ids = _html_search(site_query)[: max(1, int(count))]
+    source = "web_search_fallback"
+    ids = _html_search(site_query)[: max(1, int(count))]
     results: List[Dict[str, Any]] = []
     if ids:
         workers = min(4, len(ids))

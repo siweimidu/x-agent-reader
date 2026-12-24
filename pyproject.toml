@@ -1,6 +1,6 @@
 [project]
 name = "x-agent-reader"
-version = "2.2.1"
+version = "2.2.2"
 description = "Search X posts by keyword and read X/Twitter threads, X Articles and 9 source types for AI agents (fxtwitter API v2 + universal content reader)"
 readme = "README.md"
 license = {text = "MIT"}

@@ -93,8 +93,8 @@ x-agent-reader thread <x-status-url | post-id> [--json] [--media] [--direct-netw
 头号增量 —— **搜帖** `x-agent-reader x search <query> [--count N] [--pages N] [--feed latest|top|media] [--from h1,h2] [--full] [--json]`：
 
 - 返回每条帖子的完整正文、作者、发布时间与 stats（views / likes / bookmarks / replies / reposts / quotes）；`--full` 打印完整正文
-- 全程零 API key：`/2/search` → 免 key 的 DuckDuckGo / Bing HTML 引擎 → `--from <handle>` 时间线关键词过滤；命中经 `/2/status/{id}` 补全。自带 `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` 时可选加速（`web_search_api`），没有照常工作
-- `--json` 的 `source`：`fxtwitter` / `web_search_api` / `web_search_fallback` / `timeline_filter`
+- 全程零 API key（代码不读取任何搜索 key 环境变量）：`/2/search` → DuckDuckGo / Bing HTML 引擎 → `--from <handle>` 时间线关键词过滤；命中经 `/2/status/{id}` 补全
+- `--json` 的 `source`：`fxtwitter` / `web_search_fallback` / `timeline_filter`
 - MCP `x_search(query)`；Python `fx_api.search()` / `fx_api.search_in_timeline()`
 
 其余 v2 能力：

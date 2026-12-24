@@ -286,46 +286,30 @@ class SearchFallbackTests(unittest.TestCase):
     def setUp(self):
         fx_api.reset_rate_budget()
 
-    def test_api_search_provider_wins_over_html(self):
-        with mock.patch.object(fx_api, "_api_search_ids", return_value=["20"]) as api_ids, \
-                mock.patch.object(fx_api, "_html_search") as html_search, \
+    def test_search_fallback_never_reads_api_keys(self):
+        self.assertFalse(hasattr(fx_api, "_api_search_ids"))
+        with mock.patch.dict(
+            os.environ,
+            {"BRAVE_API_KEY": "should-not-be-used", "EXA_API_KEY": "x", "TAVILY_API_KEY": "y"},
+        ), mock.patch.object(fx_api, "_html_search", return_value=["20"]) as html_search, \
                 mock.patch.object(fx_api, "status", return_value={"status": _tweet(id="20")}):
             out = fx_api.search_fallback("openai", count=5)
-        self.assertEqual(out["source"], "web_search_api")
-        self.assertEqual([t["id"] for t in out["results"]], ["20"])
-        api_ids.assert_called_once()
-        self.assertEqual(api_ids.call_args.args[0], "openai site:x.com")
-        html_search.assert_not_called()
+        self.assertEqual(out["source"], "web_search_fallback")
+        html_search.assert_called_once_with("openai site:x.com")
 
-    def test_brave_key_maps_urls_to_status_ids(self):
-        class _Resp:
-            status_code = 200
+    def test_search_engines_cover_ddg_lite_and_bing_rss(self):
+        names = [name for name, _url, _params in fx_api._search_engines("openai")]
+        self.assertEqual(names, ["duckduckgo", "duckduckgo-lite", "bing", "bing-rss"])
 
-            def json(self):
-                return {
-                    "web": {
-                        "results": [
-                            {"url": "https://x.com/a/status/123"},
-                            {"url": "https://x.com/b/status/456?s=20"},
-                        ]
-                    }
-                }
+    def test_extract_status_ids_handles_bing_breadcrumbs(self):
+        raw = "<cite>https://x.com › jack › status › 2099649359017046048</cite>"
+        self.assertEqual(fx_api._extract_status_ids(raw), ["2099649359017046048"])
 
-        with mock.patch.dict(
-            os.environ,
-            {"BRAVE_API_KEY": "test-key", "BRAVE_SEARCH_API_KEY": "", "EXA_API_KEY": "", "TAVILY_API_KEY": ""},
-        ):
-            with mock.patch("requests.get", return_value=_Resp()) as get:
-                ids = fx_api._api_search_ids("q", count=5)
-        self.assertEqual(ids, ["123", "456"])
-        self.assertEqual(get.call_args.kwargs["headers"]["X-Subscription-Token"], "test-key")
-
-    def test_no_search_keys_returns_empty(self):
-        with mock.patch.dict(
-            os.environ,
-            {"BRAVE_API_KEY": "", "BRAVE_SEARCH_API_KEY": "", "EXA_API_KEY": "", "TAVILY_API_KEY": ""},
-        ):
-            self.assertEqual(fx_api._api_search_ids("q"), [])
+    def test_extract_status_ids_decodes_bing_ck_redirects(self):
+        import base64
+        target = base64.urlsafe_b64encode(b"https://x.com/jack/status/2099649359017046048").decode().rstrip("=")
+        raw = f'<a href="https://www.bing.com/ck/a?p=abc&u=a1{target}&ntb=1">t</a>'
+        self.assertEqual(fx_api._extract_status_ids(raw), ["2099649359017046048"])
 
     def test_search_falls_back_to_html_then_status(self):
         with mock.patch.object(fx_api, "_paged_results", side_effect=fx_api.FxSearchUnavailable("503")), \

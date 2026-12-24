@@ -61,7 +61,7 @@ class FxCliTests(unittest.TestCase):
         long_text = "A" * 300 + "ENDMARK"
         payload = {
             "code": 200,
-            "source": "web_search_api",
+            "source": "web_search_fallback",
             "results": [
                 {
                     "id": "1",

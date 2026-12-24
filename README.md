@@ -39,7 +39,7 @@ x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 5
 
 `--json` 的 `source` 标明这轮实际走的哪一层。搜索引擎给 202 质询、或被重定向到不认 `site:` 的区域版时结果为空并附 `hint`，提示改用免 key 的 `--from`。
 
-**可选加速（不是依赖）**：环境或项目 `.env` 里已有 `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` 任意一个时，`x search` 会在 HTML 引擎之前自动走对应 Web Search API（查询补 `site:x.com`，`source = "web_search_api"`）；没有 key 就跳过，照常走免 key 链路。
+**不需要任何 API key**：三层全是公开接口；环境变量里即便放了别的搜索 key 也不会被读取。
 
 > 实测（2026-12-24，零 key）：`x search "openai" --from openai --count 5 --full --json` → `source=timeline_filter`，命中 25 条帖子正文 + 作者 + 互动数据。`/2/search` 经直连和多个代理均为上游 503。
 
@@ -82,7 +82,7 @@ x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 5
 | 4 个 Agent Skills：x-reader / link-reader / video / analyzer | ✅ | ✅ |
 | 播客音频预览 · 短/长音频转写 · Groq Whisper | ✅ | ✅ |
 | URL 安全校验 · hosted 隔离 · usage metrics | ✅ | ✅ |
-| **X 帖子关键词搜索**（`x search`，返回完整正文 / 作者 / 互动数据） | ❌ 不能搜帖 | ✅ 零 key：`/2/search` → HTML 引擎 → `--from` 时间线过滤（自带 key 时可选 Web Search API 加速） |
+| **X 帖子关键词搜索**（`x search`，返回完整正文 / 作者 / 互动数据） | ❌ 不能搜帖 | ✅ 零 key：`/2/search` → DuckDuckGo / Bing HTML 引擎 → `--from` 时间线过滤 |
 | **fxtwitter API v2 全 16 条路由**（先搜帖，再读单帖 / X Article 全文 / 串文 / 主页 / 文章列表 / 热搜） | ❌ | ✅ `x-agent-reader x ...` |
 | **X 整条作者 thread**（向上溯源到 root + 向下自回复链） | ❌ 只读单帖 | ✅ `x-agent-reader thread` |
 | **X 他人回复 / 引用帖 / note 全文 / X Article 全文（含代码块）** | ❌ | ✅ |
@@ -97,7 +97,6 @@ x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 5
 1. **X 帖子搜索（v2.2.0 头号能力，零 API key）** —— `x-agent-reader x search <query> [--full] [--json]`
    - 关键词搜 X 帖子：`/2/search` 优先；503 时走免 key 的 DuckDuckGo / Bing HTML 引擎，命中的 status ID 并发 `/2/status/{id}` 补全完整正文、作者与 stats。
    - `--from handle1,handle2` 直接在这些账号的时间线里做关键词全词过滤（`timeline_filter`，免 key，上游 503 时也可用）。
-   - 自带 `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` 时，可选在 HTML 引擎之前走对应 Web Search API 加速；不配任何 key 照常工作。
    - `--full` 打印每条帖子完整正文；`--count` / `--pages` / `--feed latest|top|media` 控制条数、页数与口径；`--json` 的 `source` 标明实际通道。
    - MCP `x_search(query)`；Python `fx_api.search()` / `fx_api.search_in_timeline()`。
    ```bash

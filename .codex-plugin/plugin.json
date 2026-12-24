@@ -1,6 +1,6 @@
 {
   "name": "x-agent-reader",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "description": "Search X posts by keyword (fxtwitter API v2: full text, author, stats) and read the source behind any URL -- X/Twitter, articles, YouTube, Bilibili, podcasts, WeChat, Xiaohongshu, Telegram, RSS + Evidence Receipt + X full-thread deep read.",
   "author": {
     "name": "Leo",
@@ -25,7 +25,7 @@
   "interface": {
     "displayName": "x-agent-reader",
     "shortDescription": "Search X posts by keyword and read the original source behind a link, with evidence coverage",
-    "longDescription": "x-agent-reader searches X/Twitter posts by keyword via the fxtwitter API v2 (full post text, author, timestamp and stats; Brave/Exa/Tavily or timeline fallback while /2/search is down), then reads X posts, X Articles, full threads, articles, videos, podcasts, WeChat, Xiaohongshu, Telegram and RSS from the original URL, and says which layers were actually read and which are missing.",
+    "longDescription": "x-agent-reader searches X/Twitter posts by keyword via the fxtwitter API v2 (full post text, author, timestamp and stats; keyless DuckDuckGo/Bing HTML-engine or timeline fallback while /2/search is down), then reads X posts, X Articles, full threads, articles, videos, podcasts, WeChat, Xiaohongshu, Telegram and RSS from the original URL, and says which layers were actually read and which are missing.",
     "developerName": "Leo",
     "category": "Productivity",
     "capabilities": [

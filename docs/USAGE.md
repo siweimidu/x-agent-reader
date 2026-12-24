@@ -126,7 +126,7 @@ x-agent-reader x search "openai model" --from id:12,elonmusk --pages 3 --count 5
 
 上游 `/2/search` 当前固定 503；无 key 的 HTML 引擎在部分网络会碰到 202 质询或区域重定向到不认 `site:` 的 Bing（本机实测即如此，返回空 + `hint`），此时用免 key 的 `--from`——实测 `x search "openai" --from openai --count 5 --full --json` → `source=timeline_filter`，25 条。
 
-可选加速（不是依赖）：环境或项目 `.env` 里已有 `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` 任意一个时，会在 HTML 引擎之前自动走对应 Web Search API（查询补 `site:x.com`，`source = "web_search_api"`）；没有就跳过，不配任何 key 照常工作。
+不需要任何 API key：三层全是公开接口；环境变量里即便放了别的搜索 key 也不会被读取。
 
 MCP 工具 `x_search(query)`；Python `fx_api.search(query, count=20, pages=1, feed="latest", handles=None)` / `fx_api.search_in_timeline(handles, query, pages=3, count=50)`。实测记录与上游坑见 [`FX_API_V2.md`](FX_API_V2.md)。
 
@@ -211,7 +211,7 @@ x-agent-reader proxy status|refresh|test                       # proxifly 免费
 
 两条硬规则：**自定义 UA**（默认 `XAgentReader/2.2 (...)`，浏览器 UA 会被拦）、**每 IP 1000 次/分**
 （403/429/5xx 自动轮换 proxifly 代理）。`x search` 先试 `/2/search`，503 时走免 key 的
-DuckDuckGo / Bing HTML → `--from` 时间线过滤（自带 Brave / Exa / Tavily key 时可选先用 Web Search API 加速）。完整接口表、环境变量、实测坑与系统提示词片段见
+DuckDuckGo / Bing HTML → `--from` 时间线过滤。完整接口表、环境变量、实测坑与系统提示词片段见
 [`docs/FX_API_V2.md`](FX_API_V2.md)。
 
 ## 5. MCP server
@@ -338,6 +338,5 @@ asyncio.run(main())
 | `X_AGENT_READER_PROXY_CACHE` | 代理清单缓存路径（默认 `~/.cache/x-agent-reader/proxifly.json`） |
 | `X_AGENT_READER_PROXY_COOLDOWN` | 失败代理冷却秒数（默认 120） |
 | `X_AGENT_READER_PROXY_MAX_TRIES` | 单次请求最多尝试的代理数（默认 4） |
-| `BRAVE_API_KEY` / `EXA_API_KEY` / `TAVILY_API_KEY` | 可选（不是依赖）：自带 key 时 `x search` 在 HTML 引擎之前走对应 Web Search API 加速，结果自动补 `site:x.com` |
 
 完整文档：`docs/EVIDENCE_RECEIPT.md`（回执判据）、`docs/SUPERSET.md`（超集增量）、`install.md`（给 Agent 的安装指引）。
